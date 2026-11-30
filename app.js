@@ -565,10 +565,17 @@
   $('plan-aceptar').addEventListener('click', async () => {
     const b = $('plan-aceptar'); b.disabled = true;
     if (S.plan) await sb.from('planes').update({ activo: false }).eq('id', S.plan.id);
-    const { data, error } = await sb.from('planes').insert({ datos: planPendiente }).select('id, datos, creado').single();
+    const { gastos: iniciales, ...datos } = planPendiente; // el link puede traer gastos ya hechos
+    const { data, error } = await sb.from('planes').insert({ datos }).select('id, datos, creado').single();
+    if (error) { b.disabled = false; toast('No se pudo cargar el plan. Revisá la conexión.'); return; }
+    let cargados = [];
+    if (Array.isArray(iniciales) && iniciales.length) {
+      const r = await sb.from('gastos').insert(iniciales.map((g) => ({ plan_id: data.id, fecha: g.fecha, categoria: g.categoria, monto: g.monto, medio: g.medio || null, detalle: g.detalle || null })))
+        .select('id, fecha, categoria, monto, medio, detalle, creado');
+      if (!r.error) cargados = r.data || [];
+    }
     b.disabled = false;
-    if (error) { toast('No se pudo cargar el plan. Revisá la conexión.'); return; }
-    cerrarBanner(); S.plan = data; S.gastos = []; S.ingresos = []; S.pagos = []; guardarCache(); planFormPintado = null; render(); toast('Plan cargado');
+    cerrarBanner(); S.plan = data; S.gastos = cargados; S.ingresos = []; S.pagos = []; guardarCache(); planFormPintado = null; render(); toast('Plan cargado');
   });
 
   // Copia
