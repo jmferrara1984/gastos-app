@@ -114,6 +114,11 @@
     const margenVisa = (Number(P.resguardo) || 0) - comprometido - visaGastado;
     const disponible = presupuestoVar - gastadoVar;
     const diasRest = Math.max(1, totalDias - dias + 1);
+    // Cupo diario: lo disponible al empezar el día, repartido entre los días que quedan (hoy incluido).
+    // Lo que no se gasta hoy queda en el disponible y mañana se reparte entre los días restantes.
+    const gastadoHoy = gastosCiclo.filter((g) => g.fecha === hoy).reduce((s, g) => s + Number(g.monto), 0);
+    const cuotaHoy = Math.max(0, (presupuestoVar - (gastadoVar - gastadoHoy)) / diasRest);
+    const restaHoy = cuotaHoy - gastadoHoy;
     const proyeccion = dias >= 7 ? gastadoVar / dias * totalDias : null;
 
     const semanas = Array.from({ length: nSem }, (_, i) => {
@@ -133,7 +138,7 @@
     const fijosTotal = fijos.reduce((s, f) => s + f.monto, 0);
     const fijosPend = fijos.filter((f) => !f.pago).reduce((s, f) => s + f.monto, 0);
 
-    return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, visaGastado, margenVisa, disponible, porDia: disponible / diasRest, proyeccion, semanas, tope,
+    return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, visaGastado, margenVisa, disponible, porDia: disponible / diasRest, cuotaHoy, gastadoHoy, restaHoy, porDiaManana: diasRest > 1 ? Math.max(0, disponible) / (diasRest - 1) : 0, proyeccion, semanas, tope,
       sueldo, sueldoCargado, sac, reintCobrado, reintEsperado, reintPend: Math.max(0, reintEsperado - reintCobrado), otros, fijos, fijosTotal, fijosPend,
       libre: sueldo + sac + reintCobrado + otros - fijosTotal };
   }
@@ -186,8 +191,14 @@
     // Hoy
     $('disponible').textContent = peso(C.disponible);
     $('disponible').classList.toggle('neg', C.disponible < 0);
-    $('por-dia').textContent = peso(Math.max(0, C.porDia));
-    $('dias-rest').textContent = C.diasRest === 1 ? 'último día' : `${C.diasRest} días`;
+    $('hoy-label').textContent = C.restaHoy >= 0 ? 'Hoy podés gastar' : 'Hoy te pasaste';
+    $('hoy-resta').textContent = peso(Math.abs(C.restaHoy));
+    $('hoy-resta').classList.toggle('neg', C.restaHoy < 0);
+    const resto = C.diasRest - 1;
+    $('hoy-sub').textContent = resto < 1 ? 'Es el último día del ciclo.'
+      : C.restaHoy >= 0
+        ? `Cupo de hoy ${peso(C.cuotaHoy)}${C.gastadoHoy ? `, gastaste ${peso(C.gastadoHoy)}` : ''}. Lo que no uses se reparte en los ${resto} días que quedan: desde mañana, ${peso(C.porDiaManana)} por día.`
+        : `Te pasaste ${peso(-C.restaHoy)} del cupo de hoy (${peso(C.cuotaHoy)}). Se descuenta de los ${resto} días que quedan: desde mañana, ${peso(C.porDiaManana)} por día.`;
     $('saldo-label').textContent = `Te queda para gastar hasta el ${fechaCorta(C.P.cierre)}`;
     const usado = Math.max(0, Math.min(1, C.gastadoVar / (C.presupuestoVar || 1)));
     $('barra-resguardo-fill').style.width = (usado * 100).toFixed(1) + '%';

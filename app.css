@@ -88,6 +88,12 @@ main { max-width: 640px; margin: 0 auto; padding: 10px max(16px, env(safe-area-i
 .saldo-monto.neg { color: var(--bad); }
 .saldo-sub { margin: 0; color: var(--ink-2); font-size: .9375rem; }
 .saldo-sub b { color: var(--ink); font-weight: 600; }
+.hoy-box { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--accent-bg); }
+.hoy-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.hoy-label { font-weight: 600; }
+.hoy-monto { font-size: 1.375rem; font-weight: 700; color: var(--accent); }
+.hoy-monto.neg { color: var(--bad); }
+.hoy-box .saldo-sub { font-size: .875rem; }
 .barra { position: relative; height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
 .barra-fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--accent); transition: width .5s cubic-bezier(.16, 1, .3, 1); max-width: 100%; }
 .saldo-pie { display: flex; justify-content: space-between; gap: 8px; color: var(--ink-2); font-size: .8125rem; flex-wrap: wrap; }

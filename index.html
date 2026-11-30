@@ -87,7 +87,10 @@
         <div class="card saldo">
           <p class="saldo-label" id="saldo-label">Te queda para gastar</p>
           <p class="saldo-monto num" id="disponible">$ —</p>
-          <p class="saldo-sub"><b class="num" id="por-dia">—</b> por día · <span id="dias-rest">—</span></p>
+          <div class="hoy-box">
+            <div class="hoy-fila"><span class="hoy-label" id="hoy-label">Hoy podés gastar</span><b class="hoy-monto num" id="hoy-resta">—</b></div>
+            <p class="saldo-sub" id="hoy-sub"></p>
+          </div>
           <div class="barra" role="img" id="barra-resguardo"><div class="barra-fill" id="barra-resguardo-fill"></div></div>
           <div class="saldo-pie"><span id="usado-txt"></span><span id="resguardo-txt"></span></div>
         </div>
