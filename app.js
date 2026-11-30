@@ -27,13 +27,14 @@
   // ---------- conexión ----------
   // La conexión llega una sola vez por link (#conectar=<base64url {u,k}>) y queda guardada en este navegador.
   (function leerConexionDelLink() {
-    const m = location.hash.match(/^#conectar=([A-Za-z0-9_-]+)/);
+    const m = location.hash.match(/^#conectar=([A-Za-z0-9_-]+)(?:&plan=([A-Za-z0-9_-]+))?/);
     if (!m) return;
+    const siguiente = m[2] ? '#plan=' + m[2] : '#hoy';
     try {
       const c = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
       if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.u) && c.k) localStorage.setItem('mg-conexion', JSON.stringify({ supabaseUrl: c.u, supabaseKey: c.k }));
     } catch { /* link roto */ }
-    history.replaceState(null, '', location.pathname + '#hoy');
+    history.replaceState(null, '', location.pathname + siguiente);
   })();
   let guardada = {};
   try { guardada = JSON.parse(localStorage.getItem('mg-conexion') || '{}'); } catch { /* nada */ }
