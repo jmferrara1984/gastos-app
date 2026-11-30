@@ -1,7 +1,7 @@
 name: Actualizar promos
 on:
   schedule:
-    - cron: "0 10 * * 1,4"  # lunes y jueves, 7 de la mañana en Argentina
+    - cron: "0 10 * * *"  # todos los días, 7 de la mañana en Argentina
   workflow_dispatch:
 permissions:
   contents: write

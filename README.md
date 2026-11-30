@@ -38,7 +38,7 @@ El mes se paga con débito, MODO o efectivo y se descuenta de las categorías. L
 
 ## Promos
 
-`scripts/promos.py` lee el mapa público de promos de MODO y arma `promos.json` (lo que muestra la app) y `promos.ics` (avisos para el calendario: la noche anterior y el mismo día). Marca si cada promo acepta débito. La acción `Actualizar promos` lo corre los lunes y jueves.
+`scripts/promos.py` lee el mapa público de promos de MODO y arma `promos.json` (lo que muestra la app) y `promos.ics` (avisos para el calendario: la noche anterior y el mismo día). Marca si cada promo acepta débito. La acción `Actualizar promos` lo corre todos los días.
 
 ## Tareas del mes
 

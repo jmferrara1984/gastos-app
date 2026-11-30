@@ -412,7 +412,7 @@
 
     // Vista Promos: la semana que empieza hoy
     const fecha = (iso) => { const [y, m, d] = iso.split('-'); return `${Number(d)}/${Number(m)}`; };
-    $('promos-fuente').textContent = `${S.promos.banco} con MODO, comercios del Gran Mendoza. Actualizado el ${fecha(S.promos.actualizado)}. Pagá con MODO eligiendo la tarjeta de débito.`;
+    $('promos-fuente').textContent = `${S.promos.banco} con MODO, comercios del Gran Mendoza. Actualizado el ${fecha(S.promos.actualizado)}. Pagá con MODO eligiendo la tarjeta de débito. Se revisa todos los días: si MODO publica promos nuevas, aparecen solas.`;
     const semana = $('promos-dias');
     const bloques = [];
     for (let i = 0; i < 7; i++) {
@@ -451,7 +451,10 @@
     if (!p.minimo || sem >= p.minimo) partes.push(`Con la compra de la semana (${peso(sem)}) te devuelven ${peso(devolucion(p, sem))}.`);
     else partes.push(`Pide un mínimo de ${peso(p.minimo)}, más que tu compra semanal de ${peso(sem)}.`);
     if (ideal) partes.push(`El tope se llena con ${peso(ideal)}${p.topePor === 'month' ? ', una vez por mes' : ''}.`);
-    partes.push(`Vale hasta el ${fechaCorta(p.hasta)}.`);
+    // Si cubre todo el mes que viene en la semana, decirlo así (MODO a veces extiende la promo del mes anterior).
+    const finSemana = isoDe(dn(hoyISO()) + 6), mesFin = finSemana.slice(0, 7);
+    const ultimoDia = isoDe(dn(mesFin + '-01') + 31).slice(0, 7) + '-01';
+    partes.push(p.hasta >= isoDe(dn(ultimoDia) - 1) ? `Vale todo ${MESES[Number(mesFin.slice(5)) - 1]}${p.hasta > isoDe(dn(ultimoDia) - 1) ? `, hasta el ${fechaCorta(p.hasta)}` : ''}.` : `Vale hasta el ${fechaCorta(p.hasta)}.`);
     li.append(el('p', 'promo-cuenta', partes.join(' ')));
     if (p.locales && p.locales.length) {
       const det = el('details', 'promo-locales');
