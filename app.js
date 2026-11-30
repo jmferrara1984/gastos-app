@@ -26,6 +26,15 @@
 
   // ---------- conexión ----------
   // La conexión llega una sola vez por link (#conectar=<base64url {u,k}>) y queda guardada en este navegador.
+  // También se puede pegar el link en la pantalla de ingreso (en iPhone la app instalada no comparte datos con Safari).
+  function guardarConexion(texto) {
+    const m = String(texto).match(/#conectar=([A-Za-z0-9_-]+)(?:&plan=([A-Za-z0-9_-]+))?/);
+    if (!m) return null;
+    const c = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (!(/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.u) && c.k)) return null;
+    localStorage.setItem('mg-conexion', JSON.stringify({ supabaseUrl: c.u, supabaseKey: c.k }));
+    return { plan: m[2] || null };
+  }
   (function leerConexionDelLink() {
     const m = location.hash.match(/^#conectar=([A-Za-z0-9_-]+)(?:&plan=([A-Za-z0-9_-]+))?/);
     if (!m) return;
@@ -591,6 +600,7 @@
 
   // ---------- sesión ----------
   async function entrar(crear) {
+    if (!sb) { mostrar('l-error', 'Falta conectar la app: pegá arriba el link de conexión.'); $('c-link').focus(); return; }
     const email = $('l-email').value.trim(), pass = $('l-pass').value;
     mostrar('l-error', ''); mostrar('l-ok', '');
     if (!/^\S+@\S+\.\S+$/.test(email)) { mostrar('l-error', 'Escribí un mail válido.'); return; }
@@ -604,7 +614,7 @@
       mostrar('l-error', /Invalid login/i.test(m) ? 'Mail o contraseña incorrectos.' : /not confirmed/i.test(m) ? 'Falta confirmar el mail: abrí el link que te llegó y volvé a entrar.' : /already registered/i.test(m) ? 'Ese mail ya tiene cuenta. Tocá Entrar.' : 'No se pudo: ' + m);
       return;
     }
-    if (crear && !r.data.session) mostrar('l-ok', 'Listo. Te llegó un mail para confirmar la cuenta: abrilo, tocá el link y después entrá acá con tu mail y contraseña.');
+    if (crear && !r.data.session) mostrar('l-ok', 'Listo. Te llegó un mail de Supabase para confirmar la cuenta (mirá también en spam). Tocá el link: si abre una página que no carga, no pasa nada, la cuenta igual queda confirmada. Después volvé acá y tocá Entrar.');
   }
   $('form-login').addEventListener('submit', (e) => { e.preventDefault(); entrar(false); });
   $('l-crear').addEventListener('click', () => entrar(true));
@@ -627,8 +637,16 @@
   if (!conectado) {
     document.body.classList.add('sin-sesion');
     $('v-login').hidden = false;
-    mostrar('l-error', 'Falta conectar la app: abrí el link de conexión que te pasé por el chat, desde este mismo navegador.');
+    $('form-conectar').hidden = false;
     setSync('offline', 'Sin configurar');
+    $('form-conectar').addEventListener('submit', (e) => {
+      e.preventDefault();
+      let r = null;
+      try { r = guardarConexion($('c-link').value.trim()); } catch { r = null; }
+      if (!r) { mostrar('c-error', 'Ese link no sirve. Copialo entero desde el chat, con todo lo que viene después de #conectar=.'); return; }
+      location.replace(location.pathname + (r.plan ? '#plan=' + r.plan : '#hoy'));
+      location.reload();
+    });
   } else {
     sb.auth.getSession().then(({ data }) => aplicarSesion(data.session));
     sb.auth.onAuthStateChange((_ev, session) => aplicarSesion(session));

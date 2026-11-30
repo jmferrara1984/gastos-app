@@ -56,6 +56,13 @@
     <section class="login" id="v-login" hidden aria-labelledby="t-login">
       <h2 id="t-login">Entrá a tu cuenta</h2>
       <p>Tus gastos se guardan en la nube y los ves igual en el celular y en la compu.</p>
+      <form class="form card" id="form-conectar" novalidate hidden>
+        <p><b>Primero, conectá la app</b></p>
+        <p class="ayuda">Pegá acá el link de conexión que te pasé por el chat (empieza con https://jmferrara1984.github.io/gastos-app/#conectar=).</p>
+        <label for="c-link"><span class="campo-label">Link de conexión</span><input id="c-link" type="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <p class="error" id="c-error" role="alert" hidden></p>
+        <button class="btn primary grande" type="submit">Conectar</button>
+      </form>
       <form class="form card" id="form-login" novalidate>
         <label for="l-email"><span class="campo-label">Mail</span><input id="l-email" type="email" autocomplete="email" inputmode="email" required></label>
         <label for="l-pass"><span class="campo-label">Contraseña</span><input id="l-pass" type="password" autocomplete="current-password" minlength="8" required></label>
