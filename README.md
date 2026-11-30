@@ -24,7 +24,7 @@ El plan es un JSON guardado en `planes.datos`:
 {
   "nombre": "Resumen de enero",
   "inicio": "2026-11-27", "cierre": "2026-12-23", "vence": "2027-01-04",
-  "resguardo": 0, "yaEntro": 0, "cuotas": 0, "topeSuperSemana": 0,
+  "resguardo": 0, "yaEntro": 0, "cuotas": 0, "serviciosTarjeta": 0, "topeSuperSemana": 0,
   "categorias": [{ "clave": "super", "nombre": "Súper", "presupuesto": 0 }],
   "fijos": [{ "clave": "hipoteca", "nombre": "Hipoteca", "monto": 0 }],
   "sueldoEsperado": 0,
@@ -33,3 +33,13 @@ El plan es un JSON guardado en `planes.datos`:
 ```
 
 Un link `https://…/#plan=<JSON en base64url>` ofrece cargarlo al abrir la app.
+
+El mes se paga con débito, MODO o efectivo y se descuenta de las categorías. La Visa queda para cuotas: `resguardo` es lo apartado para el resumen, y el margen es ese resguardo menos lo que ya entró, las cuotas, los débitos automáticos (`serviciosTarjeta`) y los gastos cargados con medio Visa.
+
+## Promos
+
+`scripts/promos.py` lee el mapa público de promos de MODO y arma `promos.json` (lo que muestra la app) y `promos.ics` (avisos para el calendario: la noche anterior y el mismo día). Marca si cada promo acepta débito. La acción `Actualizar promos` lo corre los lunes y jueves.
+
+## Tareas del mes
+
+La tabla `tareas` guarda tildes por mes sin montos (por ejemplo, pagos que se hacen con plata de otra persona). La lista sale de `tareasMama` en el plan o, si no está, de la que trae la app.

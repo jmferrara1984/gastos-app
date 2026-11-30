@@ -1,6 +1,6 @@
 // Guarda la app para que abra rápido y sin señal. Los datos siempre vienen de Supabase.
-const CACHE = 'mis-gastos-v1';
-const APP = ['./', './index.html', './app.css', './app.js', './config.js', './manifest.webmanifest', './assets/icon.svg', './assets/icon-192.png',
+const CACHE = 'mis-gastos-v2';
+const APP = ['./', './index.html', './app.css', './app.js', './config.js', './promos.json', './manifest.webmanifest', './assets/icon.svg', './assets/icon-192.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP)).then(() => self.skipWaiting())); });

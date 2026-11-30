@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mis gastos</title>
-  <meta name="description" content="Cuánto te queda para gastar hasta el cierre de la tarjeta, categoría por categoría.">
+  <meta name="description" content="Cuánto te queda para gastar en el mes, categoría por categoría, y qué promo conviene hoy.">
   <meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c111b" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,6 +27,8 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></symbol>
       <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7Z"/><circle cx="8" cy="9" r="1.3"/></symbol>
+      <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
     </defs>
   </svg>
@@ -76,13 +78,21 @@
 
       <div class="view" id="hoy-lleno">
         <div class="card saldo">
-          <p class="saldo-label">Te queda para gastar hasta el cierre</p>
+          <p class="saldo-label" id="saldo-label">Te queda para gastar</p>
           <p class="saldo-monto num" id="disponible">$ —</p>
           <p class="saldo-sub"><b class="num" id="por-dia">—</b> por día · <span id="dias-rest">—</span></p>
           <div class="barra" role="img" id="barra-resguardo"><div class="barra-fill" id="barra-resguardo-fill"></div></div>
           <div class="saldo-pie"><span id="usado-txt"></span><span id="resguardo-txt"></span></div>
         </div>
         <div class="aviso" id="aviso" hidden><svg aria-hidden="true"><use href="#i-info"/></svg><p id="aviso-txt"></p></div>
+
+        <a class="card promo-hoy" id="promo-hoy" href="#promos" hidden>
+          <span class="promo-ico" aria-hidden="true"><svg><use href="#i-tag"/></svg></span>
+          <span class="promo-hoy-txt"><b id="promo-hoy-tit"></b><span class="sec" id="promo-hoy-sub"></span></span>
+          <span class="link">Ver</span>
+        </a>
+
+        <div class="card lista lineas tarjeta-mini" id="tarjeta-mini"></div>
 
         <div class="seccion">
           <div class="seccion-head">
@@ -113,7 +123,12 @@
         <div class="card"><div class="semanas" id="semanas" role="img"></div></div>
       </div>
       <div class="seccion">
+        <div class="seccion-head"><h3>Presupuesto del mes</h3><p class="ayuda">Débito, MODO y efectivo</p></div>
         <div class="card lista lineas" id="resumen-lineas"></div>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3>Visa, solo cuotas</h3><p class="ayuda" id="visa-vence"></p></div>
+        <div class="card lista lineas" id="visa-lineas"></div>
       </div>
       <div class="seccion">
         <div class="seccion-head">
@@ -137,16 +152,17 @@
         </fieldset>
         <fieldset class="chips chips-chicos">
           <legend class="campo-label">Medio</legend>
-          <label><input type="radio" name="medio" value="Visa" checked><span>Visa</span></label>
+          <label><input type="radio" name="medio" value="Débito" checked><span>Débito</span></label>
           <label><input type="radio" name="medio" value="MODO"><span>MODO</span></label>
-          <label><input type="radio" name="medio" value="Débito"><span>Débito</span></label>
           <label><input type="radio" name="medio" value="Efectivo"><span>Efectivo</span></label>
+          <label><input type="radio" name="medio" value="Visa"><span>Visa en cuotas</span></label>
         </fieldset>
         <div class="dos">
           <label for="g-fecha"><span class="campo-label">Fecha</span><input id="g-fecha" name="fecha" type="date" required></label>
           <label for="g-detalle"><span class="campo-label">Detalle</span><input id="g-detalle" name="detalle" type="text" maxlength="60" placeholder="Changomás, promo lunes" autocomplete="off"></label>
         </div>
         <p class="error" id="g-error" role="alert" hidden></p>
+        <p class="ayuda" id="g-medio-ayuda">Lo que pagás con débito, MODO o efectivo se descuenta de tu presupuesto. La Visa en cuotas se descuenta del margen de la tarjeta.</p>
         <button class="btn primary grande" type="submit">Guardar gasto</button>
       </form>
     </section>
@@ -160,6 +176,11 @@
       <div class="seccion">
         <div class="seccion-head"><h3>Pagos fijos del mes</h3></div>
         <ul class="card lista movs" id="fijos"></ul>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3 id="t-mama">Pagos de mamá</h3></div>
+        <p class="ayuda">Se pagan con plata de ella: solo marcás que ya están hechos. No suman en tus números.</p>
+        <ul class="card lista tareas" id="tareas" aria-labelledby="t-mama"></ul>
       </div>
       <div class="seccion">
         <div class="seccion-head"><h3>Cargar un ingreso</h3></div>
@@ -182,6 +203,19 @@
       </div>
     </section>
 
+    <!-- PROMOS -->
+    <section class="view" id="v-promos" aria-labelledby="t-promos" hidden>
+      <h2 class="vista-titulo" id="t-promos">Promos de la semana</h2>
+      <p class="ayuda" id="promos-fuente"></p>
+      <div class="card avisos-cal">
+        <p><b>Que el teléfono te avise</b></p>
+        <p class="sec">Agregá las promos a tu calendario: te avisa la noche anterior a las 20 y el mismo día a las 9, con el comercio, el tope y dónde queda.</p>
+        <a class="btn primary" id="b-ics" href="promos.ics" download="promos-galicia-modo.ics"><svg aria-hidden="true"><use href="#i-cal"/></svg>Agregar avisos al calendario</a>
+      </div>
+      <div id="promos-dias"></div>
+      <p class="ayuda" id="promos-sin"></p>
+    </section>
+
     <!-- AJUSTES -->
     <section class="view" id="v-ajustes" aria-labelledby="t-ajustes" hidden>
       <h2 class="vista-titulo" id="t-ajustes">Ajustes</h2>
@@ -195,9 +229,10 @@
             <label for="p-vence"><span class="campo-label">Vence</span><input id="p-vence" type="date"></label>
           </div>
           <div class="dos">
-            <label for="p-resguardo"><span class="campo-label">Resguardo en pesos</span><input id="p-resguardo" type="text" inputmode="decimal"></label>
+            <label for="p-resguardo"><span class="campo-label">Resguardo para la Visa</span><input id="p-resguardo" type="text" inputmode="decimal"></label>
             <label for="p-yaentro"><span class="campo-label">Ya entró en la tarjeta</span><input id="p-yaentro" type="text" inputmode="decimal"></label>
             <label for="p-cuotas"><span class="campo-label">Cuotas anteriores (las tuyas)</span><input id="p-cuotas" type="text" inputmode="decimal"></label>
+            <label for="p-servtarj"><span class="campo-label">Débitos automáticos en la Visa</span><input id="p-servtarj" type="text" inputmode="decimal"></label>
             <label for="p-super"><span class="campo-label">Tope de súper por semana</span><input id="p-super" type="text" inputmode="decimal"></label>
           </div>
           <p class="campo-label">Presupuesto por categoría</p>

@@ -1,0 +1,437 @@
+{
+ "banco": "Galicia",
+ "actualizado": "2026-11-30",
+ "fuente": "Mapa de promos de MODO",
+ "sinPromo": [
+  "Frioteka",
+  "YPF"
+ ],
+ "promos": [
+  {
+   "slug": "changomas-noviembre26",
+   "comercio": "Changomás",
+   "titulo": "20% de reintegro en ChangoMás ",
+   "porcentaje": 20,
+   "dias": [
+    1
+   ],
+   "desde": "2026-11-01",
+   "hasta": "2026-12-31",
+   "tope": 25000,
+   "topePor": "month",
+   "minimo": 75000,
+   "debito": true,
+   "credito": true,
+   "url": "https://www.modo.com.ar/promos/changomas-noviembre26",
+   "locales": [
+    {
+     "direccion": "MAZA 470",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SAN MARTIN SUR 2575",
+     "zona": "GOBERNADOR BENEGAS",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "MOLDES 1023 Y ACC SUR",
+     "zona": "GUAYMALLEN",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "B SUR MER Y R OLGUIN",
+     "zona": "LAS HERAS",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "BOULOGNE SUR MER Y ROCA",
+     "zona": "LAS HERAS",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "BOULOGNE SUR MER 700",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "BOULOGNE SUR MER SN Y RE",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "MOLDES 1023",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    }
+   ]
+  },
+  {
+   "slug": "coto-noviembre26",
+   "comercio": "Coto",
+   "titulo": "25% en COTO",
+   "porcentaje": 25,
+   "dias": [
+    2
+   ],
+   "desde": "2026-11-01",
+   "hasta": "2027-02-28",
+   "tope": null,
+   "topePor": null,
+   "minimo": null,
+   "debito": true,
+   "credito": true,
+   "url": "https://www.modo.com.ar/promos/coto-noviembre26",
+   "locales": [
+    {
+     "direccion": "PERU 2681",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    }
+   ]
+  },
+  {
+   "slug": "supermercados-atomo-nov26",
+   "comercio": "Átomo",
+   "titulo": "20% en Supermercados Átomo",
+   "porcentaje": 20,
+   "dias": [
+    3
+   ],
+   "desde": "2026-11-04",
+   "hasta": "2026-12-30",
+   "tope": 25000,
+   "topePor": "month",
+   "minimo": null,
+   "debito": true,
+   "credito": true,
+   "url": "https://www.modo.com.ar/promos/supermercados-atomo-nov26",
+   "locales": [
+    {
+     "direccion": "VIDELA ARANDA 2850",
+     "zona": "CRUZ DE PIEDRA MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "MARIANO MORENO 450",
+     "zona": "FRAY LUIS BELTRAN",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "LAVALLE 270",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PATR MENDOCINAS 377",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "JG GODOY 314",
+     "zona": "CORONEL DORREGO",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "JUAN G GODOY 314",
+     "zona": "CORONEL DORREGO",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "CERVANTES 1559",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "MZNA 10 LOTE 01",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "P DE LOS ANDES 1634",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PASO DE LOS ANDES 1634",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PERITO MORENO 1016",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SARMIENTO 2181",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "ELPIDIO GONZALES Y URQUIZ",
+     "zona": "GUAYMALLEN",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "ELPIDIO GONZALEZ 2750",
+     "zona": "GUAYMALLEN",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "FADER E ITALIA",
+     "zona": "GUAYMALLEN",
+     "lat": null,
+     "lng": null
+    }
+   ]
+  },
+  {
+   "slug": "granja-benedetti-nov26",
+   "comercio": "Granja Benedetti",
+   "titulo": "20% en Granja Benedetti",
+   "porcentaje": 20,
+   "dias": [
+    4
+   ],
+   "desde": "2026-11-12",
+   "hasta": "2026-12-31",
+   "tope": 5000,
+   "topePor": "week",
+   "minimo": null,
+   "debito": true,
+   "credito": true,
+   "url": "https://www.modo.com.ar/promos/granja-benedetti-nov26",
+   "locales": [
+    {
+     "direccion": "ALSINA & MALLEA SN",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "ALSINA 1283",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "J A MAZA 144",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "CERVANTES 2720",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PANAMERICANA 2883",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SAN MARTIN 1101",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "ADOLFO CALLE Y RONDEAU 1",
+     "zona": "GUAYMALLEN",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "ARISTIDE VILLANUEVA 199",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "GENERAL PAZ 315",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SAN MARTIN 3498",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "LAMADRID 1303",
+     "zona": "SAN JOSE",
+     "lat": null,
+     "lng": null
+    }
+   ]
+  },
+  {
+   "slug": "makro-noviembre26",
+   "comercio": "Makro",
+   "titulo": "20% de reintegro en Makro",
+   "porcentaje": 20,
+   "dias": [
+    4
+   ],
+   "desde": "2026-11-01",
+   "hasta": "2026-12-31",
+   "tope": 20000,
+   "topePor": "month",
+   "minimo": null,
+   "debito": true,
+   "credito": true,
+   "url": "https://www.modo.com.ar/promos/makro-noviembre26",
+   "locales": [
+    {
+     "direccion": "RODRIGUEZ PENA 790",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "RODRIGUEZ PENA709",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    }
+   ]
+  },
+  {
+   "slug": "vea-noviembre26",
+   "comercio": "Vea",
+   "titulo": "20% de reintegro en Vea",
+   "porcentaje": 20,
+   "dias": [
+    5
+   ],
+   "desde": "2026-11-01",
+   "hasta": "2026-12-31",
+   "tope": 25000,
+   "topePor": "month",
+   "minimo": 100000,
+   "debito": true,
+   "credito": true,
+   "url": "https://www.modo.com.ar/promos/vea-noviembre26",
+   "locales": [
+    {
+     "direccion": "URQUIZA 3620",
+     "zona": "MAIPU",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PADRE VAZQUEZ 328",
+     "zona": "MAIPÚ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "RAWSON 2600",
+     "zona": "MAIPÚ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "AMERICA 2780",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PASO DE LOS ANDES 850",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "PERITO MORENO 1481",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "RUTA PANAMERICANA 2675",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SARMIENTO 998",
+     "zona": "GODOY CRUZ",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "GODOY CRUZ 3825",
+     "zona": "GUAYMALLEN",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SAN MIGUEL 1650",
+     "zona": "LAS HERAS",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "SAN MARTIN 880",
+     "zona": "LUJAN CUYO",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "AVENIDA ACCESO ESTE 3280",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "GODOY CRUZ 1105",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "LISANDRO MOYANO 302",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    },
+    {
+     "direccion": "MATIENZO 936",
+     "zona": "MENDOZA",
+     "lat": null,
+     "lng": null
+    }
+   ]
+  }
+ ]
+}

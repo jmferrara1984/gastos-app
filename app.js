@@ -42,9 +42,9 @@
   const conectado = !!(CFG.supabaseUrl && CFG.supabaseKey && window.supabase);
   const sb = conectado ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
 
-  const S = { user: null, plan: null, gastos: [], ingresos: [], pagos: [] };
+  const S = { user: null, plan: null, gastos: [], ingresos: [], pagos: [], tareas: [], promos: null };
   const cacheKey = () => 'mg-cache-' + (S.user ? S.user.id : 'x');
-  function guardarCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos })); } catch { /* sin almacenamiento */ } }
+  function guardarCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos, tareas: S.tareas })); } catch { /* sin almacenamiento */ } }
   function leerCache() { try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); if (c) Object.assign(S, c); } catch { /* nada */ } }
 
   async function cargarTodo() {
@@ -62,6 +62,9 @@
         for (const r of [g, i, p]) if (r.error) throw r.error;
         S.gastos = g.data; S.ingresos = i.data; S.pagos = p.data;
       } else { S.gastos = []; S.ingresos = []; S.pagos = []; }
+      const t = await sb.from('tareas').select('mes, clave, hecho_el').eq('mes', mesActual());
+      if (t.error) throw t.error;
+      S.tareas = t.data;
       guardarCache();
       setSync('', 'Al día');
     } catch (err) {
@@ -82,7 +85,10 @@
     const nSem = Math.ceil(totalDias / 7);
     const semanaDe = (iso) => Math.min(nSem - 1, Math.max(0, Math.floor((dn(iso) - dn(P.inicio)) / 7)));
     const semEmpezadas = dias > 0 ? semanaDe(hoy) + 1 : 0;
-    const gastosCiclo = S.gastos.filter((g) => g.fecha >= P.inicio);
+    const enCiclo = S.gastos.filter((g) => g.fecha >= P.inicio);
+    const esVisa = (g) => g.medio === 'Visa';
+    const gastosCiclo = enCiclo.filter((g) => !esVisa(g)); // el presupuesto del mes se paga con débito, MODO o efectivo
+    const visaGastado = enCiclo.filter(esVisa).reduce((s, g) => s + Number(g.monto), 0);
     const tope = Number(P.topeSuperSemana) || 0;
 
     const cats = (P.categorias || []).map((c) => {
@@ -94,8 +100,10 @@
     });
     const presupuestoVar = cats.reduce((s, c) => s + c.presupuesto, 0);
     const gastadoVar = cats.reduce((s, c) => s + c.gastado, 0);
-    const comprometido = (Number(P.yaEntro) || 0) + (Number(P.cuotas) || 0);
-    const disponible = (Number(P.resguardo) || 0) - comprometido - gastadoVar;
+    // La Visa queda solo para cuotas: su resguardo cubre lo que ya entró, las cuotas, los débitos automáticos y lo nuevo en cuotas.
+    const comprometido = (Number(P.yaEntro) || 0) + (Number(P.cuotas) || 0) + (Number(P.serviciosTarjeta) || 0);
+    const margenVisa = (Number(P.resguardo) || 0) - comprometido - visaGastado;
+    const disponible = presupuestoVar - gastadoVar;
     const diasRest = Math.max(1, totalDias - dias + 1);
     const proyeccion = dias >= 7 ? gastadoVar / dias * totalDias : null;
 
@@ -116,7 +124,7 @@
     const fijosTotal = fijos.reduce((s, f) => s + f.monto, 0);
     const fijosPend = fijos.filter((f) => !f.pago).reduce((s, f) => s + f.monto, 0);
 
-    return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, disponible, porDia: disponible / diasRest, proyeccion, semanas, tope,
+    return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, visaGastado, margenVisa, disponible, porDia: disponible / diasRest, proyeccion, semanas, tope,
       sueldo, sueldoCargado, sac, reintCobrado, reintEsperado, reintPend: Math.max(0, reintEsperado - reintCobrado), otros, fijos, fijosTotal, fijosPend,
       libre: sueldo + sac + reintCobrado + otros - fijosTotal };
   }
@@ -159,9 +167,11 @@
     const tienePlan = !!C;
     $('hoy-vacio').hidden = tienePlan;
     $('hoy-lleno').hidden = !tienePlan;
-    $('ciclo').textContent = tienePlan ? `${C.P.nombre || 'Ciclo'} · cierra el ${fechaCorta(C.P.cierre)}, vence el ${fechaCorta(C.P.vence)}` : 'Sin plan cargado';
+    $('ciclo').textContent = tienePlan ? `${C.P.nombre || 'Ciclo'} · del ${fechaCorta(C.P.inicio)} al ${fechaCorta(C.P.cierre)}` : 'Sin plan cargado';
     renderPlanForm();
     renderCategoriasForm();
+    renderTareas();
+    renderPromos();
     if (!tienePlan) { ['ultimos', 'todos', 'ingresos', 'fijos'].forEach((id) => $(id).replaceChildren()); return; }
 
     // Hoy
@@ -169,16 +179,23 @@
     $('disponible').classList.toggle('neg', C.disponible < 0);
     $('por-dia').textContent = peso(Math.max(0, C.porDia));
     $('dias-rest').textContent = C.diasRest === 1 ? 'último día' : `${C.diasRest} días`;
-    const usado = Math.max(0, Math.min(1, (C.comprometido + C.gastadoVar) / (Number(C.P.resguardo) || 1)));
+    $('saldo-label').textContent = `Te queda para gastar hasta el ${fechaCorta(C.P.cierre)}`;
+    const usado = Math.max(0, Math.min(1, C.gastadoVar / (C.presupuestoVar || 1)));
     $('barra-resguardo-fill').style.width = (usado * 100).toFixed(1) + '%';
-    $('barra-resguardo').setAttribute('aria-label', `Usaste el ${Math.round(usado * 100)}% del resguardo`);
+    $('barra-resguardo').setAttribute('aria-label', `Usaste el ${Math.round(usado * 100)}% del presupuesto del mes`);
     $('usado-txt').textContent = `Usado ${Math.round(usado * 100)}%`;
-    $('resguardo-txt').textContent = `Resguardo ${peso(C.P.resguardo)}`;
+    $('resguardo-txt').textContent = `Presupuesto ${peso(C.presupuestoVar)}`;
+    const mv = el('div', 'linea');
+    const mvMonto = el('span', 'num ' + (C.margenVisa < 0 ? 'neg' : ''), peso(C.margenVisa));
+    const mvTxt = el('span'); mvTxt.append('Margen en la Visa ', el('span', 'sec', '(solo cuotas)'));
+    mv.append(mvTxt, mvMonto);
+    $('tarjeta-mini').replaceChildren(mv);
 
     const malas = C.cats.filter((c) => c.estado !== 'ok');
     const aviso = $('aviso');
     let msg = '';
-    if (C.disponible < 0) { msg = `Te pasaste del resguardo por ${peso(-C.disponible)}. Lo que falte para la tarjeta va a salir del sueldo.`; aviso.className = 'aviso bad'; }
+    if (C.disponible < 0) { msg = `Te pasaste del presupuesto del mes por ${peso(-C.disponible)}. Eso sale de la caja de ahorro.`; aviso.className = 'aviso bad'; }
+    else if (C.margenVisa < 0) { msg = `Lo que va a la Visa supera el resguardo por ${peso(-C.margenVisa)}. Evitá sumar cuotas hasta el ${fechaCorta(C.P.cierre)}.`; aviso.className = 'aviso warn'; }
     else if (malas.length) { msg = 'Ojo con ' + malas.map((c) => `${c.nombre.toLowerCase()} (${Math.round(c.gastado / c.presupuesto * 100)}% usado)`).join(' y ') + '.'; aviso.className = 'aviso warn'; }
     else if (C.proyeccion != null) { const d = C.presupuestoVar - C.proyeccion; msg = d >= 0 ? `A este ritmo cerrás ${peso(d)} por debajo del presupuesto.` : `A este ritmo cerrás ${peso(-d)} por encima del presupuesto.`; aviso.className = 'aviso' + (d < 0 ? ' warn' : ''); }
     else if (C.reintPend > 0) { msg = `Te deben ${peso(C.reintPend)} de ${(C.P.reintegro && C.P.reintegro.nombre) || 'reintegros'}. Cargalo en Cuenta cuando lo cobres.`; aviso.className = 'aviso'; }
@@ -221,11 +238,19 @@
     }));
     const linea = (a, b, cls) => { const d = el('div', 'linea' + (cls ? ' ' + cls : '')); d.append(el('span', null, a), el('span', 'num', b)); return d; };
     $('resumen-lineas').replaceChildren(
-      linea('Resguardo para la tarjeta', peso(C.P.resguardo)),
-      linea('Ya entró en la tarjeta', '−' + peso(C.P.yaEntro || 0)),
-      linea('Cuotas anteriores', '−' + peso(C.P.cuotas || 0)),
-      linea('Gastado en el ciclo', '−' + peso(C.gastadoVar)),
+      linea('Presupuesto del mes', peso(C.presupuestoVar)),
+      linea('Gastado', '−' + peso(C.gastadoVar)),
       linea('Te queda', peso(C.disponible), 'total'),
+    );
+    $('visa-vence').textContent = C.P.vence ? `Vence el ${fechaCorta(C.P.vence)}` : '';
+    const margen = linea('Margen', peso(C.margenVisa), 'total'); if (C.margenVisa < 0) margen.lastChild.classList.add('neg');
+    $('visa-lineas').replaceChildren(
+      linea('Resguardo para la Visa', peso(C.P.resguardo)),
+      linea('Ya entró', '−' + peso(C.P.yaEntro || 0)),
+      linea('Cuotas anteriores', '−' + peso(C.P.cuotas || 0)),
+      ...(C.P.serviciosTarjeta ? [linea('Débitos automáticos', '−' + peso(C.P.serviciosTarjeta))] : []),
+      linea('Compras nuevas en cuotas', '−' + peso(C.visaGastado)),
+      margen,
     );
     $('movs-count').textContent = S.gastos.length ? `${S.gastos.length} en total` : '';
     $('todos').replaceChildren(...(S.gastos.length ? S.gastos.map((g) => filaMov(g, 'gasto')) : [el('li', 'vacio', 'Sin gastos cargados en este ciclo.')]));
@@ -301,24 +326,151 @@
     const id = S.plan ? S.plan.id + JSON.stringify(P) : 'vacio';
     if (planFormPintado === id || document.activeElement && $('form-plan').contains(document.activeElement)) return;
     planFormPintado = id;
-    const D = P || { categorias: [{ clave: 'super', nombre: 'Súper' }, { clave: 'nafta', nombre: 'Nafta' }, { clave: 'delivery', nombre: 'Delivery' }, { clave: 'servicios', nombre: 'Servicios' }, { clave: 'imprevistos', nombre: 'Imprevistos' }], fijos: [{ clave: 'hipoteca', nombre: 'Hipoteca' }, { clave: 'alquiler', nombre: 'Alquiler' }] };
+    const D = P || { categorias: [{ clave: 'super', nombre: 'Súper' }, { clave: 'nafta', nombre: 'Nafta' }, { clave: 'delivery', nombre: 'Delivery' }, { clave: 'fiestas', nombre: 'Fiestas y regalos' }, { clave: 'varios', nombre: 'Varios' }], fijos: [{ clave: 'hipoteca', nombre: 'Hipoteca' }, { clave: 'alquiler', nombre: 'Alquiler' }, { clave: 'luz', nombre: 'Luz' }] };
     $('p-nombre').value = D.nombre || '';
     $('p-inicio').value = D.inicio || ''; $('p-cierre').value = D.cierre || ''; $('p-vence').value = D.vence || '';
-    $('p-resguardo').value = montoTxt(D.resguardo); $('p-yaentro').value = montoTxt(D.yaEntro); $('p-cuotas').value = montoTxt(D.cuotas); $('p-super').value = montoTxt(D.topeSuperSemana);
+    $('p-resguardo').value = montoTxt(D.resguardo); $('p-yaentro').value = montoTxt(D.yaEntro); $('p-cuotas').value = montoTxt(D.cuotas); $('p-servtarj').value = montoTxt(D.serviciosTarjeta); $('p-super').value = montoTxt(D.topeSuperSemana);
     $('p-sueldo').value = montoTxt(D.sueldoEsperado); $('p-reint').value = montoTxt(D.reintegro && D.reintegro.monto);
     const campos = (lista, pref) => lista.map((c) => { const lab = el('label'); lab.htmlFor = pref + c.clave; const inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = pref + c.clave; inp.dataset.clave = c.clave; inp.dataset.nombre = c.nombre; if (c.nota) inp.dataset.nota = c.nota; inp.value = montoTxt(c.presupuesto ?? c.monto); lab.append(el('span', 'campo-label', c.nombre), inp); return lab; });
     $('p-cats').replaceChildren(...campos(D.categorias || [], 'pc-'));
     $('p-fijos').replaceChildren(...campos(D.fijos || [], 'pf-'));
   }
 
+  // ---------- pagos de mamá (solo un tilde por mes, sin montos) ----------
+  const TAREAS = [{ clave: 'mama-residencia', nombre: 'Residencia' }, { clave: 'mama-osde', nombre: 'OSDE' }];
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const mesActual = () => hoyISO().slice(0, 7);
+  function renderTareas() {
+    const mes = mesActual();
+    $('t-mama').textContent = `Pagos de mamá · ${MESES[Number(mes.slice(5)) - 1]}`;
+    const lista = (S.plan && S.plan.datos.tareasMama) || TAREAS;
+    $('tareas').replaceChildren(...lista.map((t) => {
+      const hecha = S.tareas.find((x) => x.mes === mes && x.clave === t.clave);
+      const li = el('li', 'tarea' + (hecha ? ' hecha' : ''));
+      const lab = el('label');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!hecha;
+      const txt = el('span', 'tarea-txt'); txt.append(el('span', null, t.nombre), el('span', 'sec', hecha ? `Pagado el ${fechaCorta(hecha.hecho_el)}` : 'Pendiente'));
+      lab.append(cb, el('span', 'tilde', ''), txt);
+      cb.addEventListener('change', async () => {
+        cb.disabled = true;
+        const r = cb.checked ? await sb.from('tareas').upsert({ mes, clave: t.clave, hecho_el: hoyISO() }).select('mes, clave, hecho_el').single()
+          : await sb.from('tareas').delete().eq('mes', mes).eq('clave', t.clave);
+        cb.disabled = false;
+        if (r.error) { cb.checked = !cb.checked; toast('No se guardó. Revisá la conexión.'); return; }
+        S.tareas = S.tareas.filter((x) => !(x.mes === mes && x.clave === t.clave)).concat(cb.checked ? [r.data || { mes, clave: t.clave, hecho_el: hoyISO() }] : []);
+        guardarCache(); renderTareas(); if (cb.checked) toast(`${t.nombre}: pagado`);
+      });
+      li.append(lab);
+      return li;
+    }));
+  }
+
+  // ---------- promos ----------
+  const DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  const POR = { month: 'por mes', week: 'por semana', day: 'por día' };
+  const titulo = (t) => String(t || '').toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+  const diaSemana = (iso) => ((new Date(dn(iso) * 86400000).getUTCDay() + 6) % 7) + 1; // lunes = 1
+  async function cargarPromos() {
+    try { const c = JSON.parse(localStorage.getItem('mg-promos') || 'null'); if (c) { S.promos = c; renderPromos(); } } catch { /* nada */ }
+    try {
+      const r = await fetch('promos.json', { cache: 'no-cache' });
+      if (!r.ok) return;
+      S.promos = await r.json();
+      try { localStorage.setItem('mg-promos', JSON.stringify(S.promos)); } catch { /* nada */ }
+      renderPromos();
+    } catch { /* sin señal: queda la copia */ }
+  }
+  const vigentes = (iso) => ((S.promos && S.promos.promos) || []).filter((p) => p.desde <= iso && p.hasta >= iso);
+  const promosDelDia = (iso) => vigentes(iso).filter((p) => p.dias.includes(diaSemana(iso)));
+  function topeSemana() { return Number(S.plan && S.plan.datos.topeSuperSemana) || 150000; }
+  function devolucion(p, compra) { const d = compra * p.porcentaje / 100; return p.tope ? Math.min(d, p.tope) : d; }
+
+  function renderPromos() {
+    if (!S.promos) return;
+    const hoy = hoyISO();
+    // Tarjeta en Hoy: la promo de hoy o la próxima
+    let dia = hoy, lista = promosDelDia(hoy), dentro = 0;
+    while (!lista.length && dentro < 7) { dentro++; dia = isoDe(dn(hoy) + dentro); lista = promosDelDia(dia); }
+    const card = $('promo-hoy');
+    if (lista.length) {
+      const cuando = dentro === 0 ? 'Hoy' : dentro === 1 ? 'Mañana' : titulo(DIAS[diaSemana(dia)]);
+      $('promo-hoy-tit').textContent = `${cuando}: ` + lista.map((p) => `${p.porcentaje}% en ${p.comercio}`).join(' y ');
+      const p = lista[0];
+      $('promo-hoy-sub').textContent = [p.debito ? 'Con débito vía MODO' : 'Solo crédito', p.tope ? `tope ${peso(p.tope)} ${POR[p.topePor] || ''}` : 'sin tope', p.locales[0] ? `más cerca: ${titulo(p.locales[0].direccion)}` : ''].filter(Boolean).join(' · ');
+      card.classList.toggle('es-hoy', dentro === 0);
+      card.hidden = false;
+    } else card.hidden = true;
+
+    // Vista Promos: la semana que empieza hoy
+    const fecha = (iso) => { const [y, m, d] = iso.split('-'); return `${Number(d)}/${Number(m)}`; };
+    $('promos-fuente').textContent = `${S.promos.banco} con MODO, comercios del Gran Mendoza. Actualizado el ${fecha(S.promos.actualizado)}. Pagá con MODO eligiendo la tarjeta de débito.`;
+    const semana = $('promos-dias');
+    const bloques = [];
+    for (let i = 0; i < 7; i++) {
+      const iso = isoDe(dn(hoy) + i);
+      const ps = promosDelDia(iso);
+      if (!ps.length) continue;
+      const sec = el('div', 'seccion');
+      const head = el('div', 'seccion-head');
+      head.append(el('h3', null, (i === 0 ? 'Hoy, ' : i === 1 ? 'Mañana, ' : '') + `${i > 1 ? titulo(DIAS[diaSemana(iso)]) : DIAS[diaSemana(iso)]} ${fecha(iso)}`));
+      sec.append(head);
+      const ul = el('ul', 'card lista promos');
+      ps.forEach((p) => ul.append(filaPromo(p, i === 0)));
+      sec.append(ul);
+      bloques.push(sec);
+    }
+    semana.replaceChildren(...(bloques.length ? bloques : [el('p', 'ayuda', 'No hay promos cargadas para esta semana.')]));
+    const sin = S.promos.sinPromo || [];
+    $('promos-sin').textContent = sin.length ? `Sin promo ${S.promos.banco} en MODO este mes: ${sin.join(', ')}.` : '';
+  }
+
+  function filaPromo(p, esHoy) {
+    const li = el('li', 'promo' + (esHoy ? ' hoy' : ''));
+    const top = el('div', 'promo-top');
+    const izq = el('div');
+    izq.append(el('p', 'promo-nombre', p.comercio));
+    const chips = el('p', 'promo-chips');
+    chips.append(el('span', 'estado ' + (p.debito ? 'debito' : 'credito'), p.debito ? 'Acepta débito' : 'Solo crédito'));
+    if (p.tope) chips.append(el('span', 'sec', `Tope ${peso(p.tope)} ${POR[p.topePor] || ''}`));
+    if (p.minimo) chips.append(el('span', 'sec', `Mínimo ${peso(p.minimo)}`));
+    izq.append(chips);
+    top.append(izq, el('span', 'promo-pct num', p.porcentaje + '%'));
+    li.append(top);
+    const sem = topeSemana();
+    const ideal = p.tope ? p.tope * 100 / p.porcentaje : null;
+    const partes = [];
+    if (!p.minimo || sem >= p.minimo) partes.push(`Con la compra de la semana (${peso(sem)}) te devuelven ${peso(devolucion(p, sem))}.`);
+    else partes.push(`Pide un mínimo de ${peso(p.minimo)}, más que tu compra semanal de ${peso(sem)}.`);
+    if (ideal) partes.push(`El tope se llena con ${peso(ideal)}${p.topePor === 'month' ? ', una vez por mes' : ''}.`);
+    partes.push(`Vale hasta el ${fechaCorta(p.hasta)}.`);
+    li.append(el('p', 'promo-cuenta', partes.join(' ')));
+    if (p.locales && p.locales.length) {
+      const det = el('details', 'promo-locales');
+      det.append(el('summary', null, p.locales.length === 1 ? 'Dónde: 1 local' : `Dónde: ${p.locales.length} locales`));
+      const ul = el('ul');
+      p.locales.forEach((l) => {
+        const a = el('a', null, titulo(l.direccion));
+        a.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${p.comercio} ${l.direccion}, ${l.zona || ''}, Mendoza`);
+        a.target = '_blank'; a.rel = 'noopener';
+        const item = el('li'); item.append(a, el('span', 'sec', ' ' + titulo(l.zona))); ul.append(item);
+      });
+      det.append(ul);
+      li.append(det);
+    }
+    const ver = el('a', 'link', 'Ver condiciones en MODO'); ver.href = p.url; ver.target = '_blank'; ver.rel = 'noopener';
+    li.append(ver);
+    return li;
+  }
+
   // ---------- navegación ----------
-  const VISTAS = ['hoy', 'mes', 'cargar', 'cuenta', 'ajustes'];
+  const VISTAS = ['hoy', 'mes', 'cargar', 'cuenta', 'ajustes', 'promos'];
   function irA() {
     if (!S.user) return;
     const h = location.hash.replace('#', '');
     const v = VISTAS.includes(h) ? h : 'hoy';
     VISTAS.forEach((x) => { $('v-' + x).hidden = x !== v; });
-    document.querySelectorAll('.tabs a').forEach((a) => { if (a.dataset.tab === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    const tab = v === 'promos' ? 'hoy' : v;
+    document.querySelectorAll('.tabs a').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (v === 'cargar') { if (!$('g-fecha').value) $('g-fecha').value = hoyISO(); setTimeout(() => $('g-monto').focus(), 60); }
     if (v === 'cuenta' && !$('i-fecha').value) $('i-fecha').value = hoyISO();
     window.scrollTo(0, 0);
@@ -368,7 +520,7 @@
       ...prev,
       nombre: $('p-nombre').value.trim() || 'Ciclo',
       inicio: $('p-inicio').value, cierre: $('p-cierre').value, vence: $('p-vence').value,
-      resguardo: n('p-resguardo'), yaEntro: n('p-yaentro'), cuotas: n('p-cuotas'), topeSuperSemana: n('p-super'),
+      resguardo: n('p-resguardo'), yaEntro: n('p-yaentro'), cuotas: n('p-cuotas'), serviciosTarjeta: n('p-servtarj'), topeSuperSemana: n('p-super'),
       categorias: lista('p-cats').map(({ v, ...c }) => ({ ...c, presupuesto: v })),
       fijos: lista('p-fijos').map(({ v, ...c }) => ({ ...c, monto: v })),
       sueldoEsperado: n('p-sueldo'),
@@ -420,7 +572,7 @@
   });
 
   // Copia
-  function copiaTexto() { return JSON.stringify({ app: 'mis-gastos', exportado: new Date().toISOString(), plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos }, null, 2); }
+  function copiaTexto() { return JSON.stringify({ app: 'mis-gastos', exportado: new Date().toISOString(), plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos, tareas: S.tareas }, null, 2); }
   $('b-exportar').addEventListener('click', () => {
     const blob = new Blob([copiaTexto()], { type: 'application/json' });
     const a = el('a'); a.href = URL.createObjectURL(blob); a.download = `mis-gastos-${hoyISO()}.json`; document.body.append(a); a.click(); a.remove();
@@ -464,6 +616,7 @@
 
   // ---------- arranque ----------
   leerPlanDelLink();
+  cargarPromos();
   if (!conectado) {
     document.body.classList.add('sin-sesion');
     $('v-login').hidden = false;

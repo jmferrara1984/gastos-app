@@ -235,3 +235,50 @@ input:focus-visible, textarea:focus-visible, .btn:focus-visible, .tabs a:focus-v
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Margen de la Visa en Hoy */
+.tarjeta-mini .sec { color: var(--ink-2); font-size: .8125rem; }
+.num.neg { color: var(--bad); }
+
+/* Promo de hoy */
+.promo-hoy { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; padding: 14px 16px; }
+.promo-hoy.es-hoy { box-shadow: inset 0 0 0 2px var(--accent), var(--shadow); }
+.promo-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-bg); color: var(--accent); display: grid; place-items: center; }
+.promo-ico svg, .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.promo-hoy-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.promo-hoy-txt .sec { color: var(--ink-2); font-size: .8125rem; }
+
+/* Vista de promos */
+#promos-fuente { margin: -6px 0 14px; }
+.avisos-cal { display: grid; gap: 8px; margin-bottom: 8px; }
+.avisos-cal p { margin: 0; }
+.avisos-cal .sec { color: var(--ink-2); font-size: .875rem; }
+.promo { padding: 14px 16px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.promo:first-child { border-top: 0; }
+.promo-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.promo-nombre { margin: 0 0 4px; font-weight: 600; font-size: 1.0625rem; }
+.promo-chips { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.promo-chips .sec { color: var(--ink-2); font-size: .8125rem; }
+.estado.debito { background: var(--ok-bg); color: var(--ok); }
+.estado.credito { background: var(--warn-bg); color: var(--warn); }
+.promo-pct { font-size: 1.5rem; font-weight: 700; color: var(--accent); line-height: 1.1; }
+.promo-cuenta { margin: 0; font-size: .9375rem; color: var(--ink); }
+.promo-locales summary { cursor: pointer; color: var(--ink-2); font-size: .875rem; min-height: 32px; display: flex; align-items: center; }
+.promo-locales ul { margin: 4px 0 0; padding: 0 0 0 18px; display: grid; gap: 6px; font-size: .9375rem; }
+.promo-locales a { color: var(--accent); }
+.promo-locales .sec { color: var(--ink-2); font-size: .8125rem; }
+.promo .link { justify-self: start; font-size: .875rem; }
+
+/* Pagos de mamá */
+.tarea { border-top: 1px solid var(--line); }
+.tarea:first-child { border-top: 0; }
+.tarea label { display: flex; gap: 12px; align-items: center; padding: 12px 16px; min-height: 56px; cursor: pointer; }
+.tarea input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tilde { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; transition: background-color .15s ease-out, border-color .15s ease-out; }
+.tarea input:checked + .tilde { background: var(--ok); border-color: var(--ok); }
+.tarea input:checked + .tilde::after { content: ""; width: 7px; height: 12px; border: solid var(--panel); border-width: 0 2.5px 2.5px 0; transform: translateY(-1px) rotate(45deg); }
+.tarea input:focus-visible + .tilde { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tarea-txt { display: grid; }
+.tarea-txt .sec { color: var(--ink-2); font-size: .8125rem; }
+.tarea.hecha .tarea-txt > span:first-child { color: var(--ink-2); }
+.tarea { list-style: none; }

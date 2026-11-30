@@ -1,0 +1,162 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//mis-gastos//promos//ES
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Promos Galicia con MODO
+BEGIN:VEVENT
+UID:changomas-noviembre26-1@mis-gastos
+DTSTAMP:20261130T152529Z
+DTSTART:20261102T120000Z
+DTEND:20261102T123000Z
+RRULE:FREQ=WEEKLY;UNTIL=20261231T235959Z
+SUMMARY:20% en Changomás con MODO
+DESCRIPTION:20% de reintegro pagando con MODO (Galicia).\nAcepta débito.\
+ nTope $25.000 por mes: para aprovecharlo entero\, comprá hasta $125.000.
+ \nCompra mínima $75.000.\nDónde: Maza 470 (Maipu)\; San Martin Sur 2575
+  (Gobernador Benegas)\; Moldes 1023 Y Acc Sur (Guaymallen)\; B Sur Mer Y 
+ R Olguin (Las Heras).\nVale hasta el 31/12. https://www.modo.com.ar/promo
+ s/changomas-noviembre26
+LOCATION:Maza 470 (Maipu)
+URL:https://www.modo.com.ar/promos/changomas-noviembre26
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT13H
+DESCRIPTION:Mañana 20% en Changomás
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT0S
+DESCRIPTION:Hoy 20% en Changomás
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:coto-noviembre26-2@mis-gastos
+DTSTAMP:20261130T152529Z
+DTSTART:20261103T120000Z
+DTEND:20261103T123000Z
+RRULE:FREQ=WEEKLY;UNTIL=20270228T235959Z
+SUMMARY:25% en Coto con MODO
+DESCRIPTION:25% de reintegro pagando con MODO (Galicia).\nAcepta débito.\
+ nDónde: Peru 2681 (Mendoza).\nVale hasta el 28/2. https://www.modo.com.a
+ r/promos/coto-noviembre26
+LOCATION:Peru 2681 (Mendoza)
+URL:https://www.modo.com.ar/promos/coto-noviembre26
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT13H
+DESCRIPTION:Mañana 25% en Coto
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT0S
+DESCRIPTION:Hoy 25% en Coto
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:supermercados-atomo-nov26-3@mis-gastos
+DTSTAMP:20261130T152529Z
+DTSTART:20261104T120000Z
+DTEND:20261104T123000Z
+RRULE:FREQ=WEEKLY;UNTIL=20261230T235959Z
+SUMMARY:20% en Átomo con MODO
+DESCRIPTION:20% de reintegro pagando con MODO (Galicia).\nAcepta débito.\
+ nTope $25.000 por mes: para aprovecharlo entero\, comprá hasta $125.000.
+ \nDónde: Videla Aranda 2850 (Cruz De Piedra Maipu)\; Mariano Moreno 450 
+ (Fray Luis Beltran)\; Lavalle 270 (Maipu)\; Patr Mendocinas 377 (Maipu).\
+ nVale hasta el 30/12. https://www.modo.com.ar/promos/supermercados-atomo-
+ nov26
+LOCATION:Videla Aranda 2850 (Cruz De Piedra Maipu)
+URL:https://www.modo.com.ar/promos/supermercados-atomo-nov26
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT13H
+DESCRIPTION:Mañana 20% en Átomo
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT0S
+DESCRIPTION:Hoy 20% en Átomo
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:granja-benedetti-nov26-4@mis-gastos
+DTSTAMP:20261130T152529Z
+DTSTART:20261112T120000Z
+DTEND:20261112T123000Z
+RRULE:FREQ=WEEKLY;UNTIL=20261231T235959Z
+SUMMARY:20% en Granja Benedetti con MODO
+DESCRIPTION:20% de reintegro pagando con MODO (Galicia).\nAcepta débito.\
+ nTope $5.000 por semana: para aprovecharlo entero\, comprá hasta $25.000
+ .\nDónde: Alsina & Mallea Sn (Maipu)\; Alsina 1283 (Maipu)\; J A Maza 14
+ 4 (Maipu)\; Cervantes 2720 (Godoy Cruz).\nVale hasta el 31/12. https://ww
+ w.modo.com.ar/promos/granja-benedetti-nov26
+LOCATION:Alsina & Mallea Sn (Maipu)
+URL:https://www.modo.com.ar/promos/granja-benedetti-nov26
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT13H
+DESCRIPTION:Mañana 20% en Granja Benedetti
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT0S
+DESCRIPTION:Hoy 20% en Granja Benedetti
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:makro-noviembre26-4@mis-gastos
+DTSTAMP:20261130T152529Z
+DTSTART:20261105T120000Z
+DTEND:20261105T123000Z
+RRULE:FREQ=WEEKLY;UNTIL=20261231T235959Z
+SUMMARY:20% en Makro con MODO
+DESCRIPTION:20% de reintegro pagando con MODO (Galicia).\nAcepta débito.\
+ nTope $20.000 por mes: para aprovecharlo entero\, comprá hasta $100.000.
+ \nDónde: Rodriguez Pena 790 (Godoy Cruz)\; Rodriguez Pena709 (Godoy Cruz
+ ).\nVale hasta el 31/12. https://www.modo.com.ar/promos/makro-noviembre26
+LOCATION:Rodriguez Pena 790 (Godoy Cruz)
+URL:https://www.modo.com.ar/promos/makro-noviembre26
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT13H
+DESCRIPTION:Mañana 20% en Makro
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT0S
+DESCRIPTION:Hoy 20% en Makro
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:vea-noviembre26-5@mis-gastos
+DTSTAMP:20261130T152529Z
+DTSTART:20261106T120000Z
+DTEND:20261106T123000Z
+RRULE:FREQ=WEEKLY;UNTIL=20261231T235959Z
+SUMMARY:20% en Vea con MODO
+DESCRIPTION:20% de reintegro pagando con MODO (Galicia).\nAcepta débito.\
+ nTope $25.000 por mes: para aprovecharlo entero\, comprá hasta $125.000.
+ \nCompra mínima $100.000.\nDónde: Urquiza 3620 (Maipu)\; Padre Vazquez 
+ 328 (Maipú)\; Rawson 2600 (Maipú)\; America 2780 (Godoy Cruz).\nVale ha
+ sta el 31/12. https://www.modo.com.ar/promos/vea-noviembre26
+LOCATION:Urquiza 3620 (Maipu)
+URL:https://www.modo.com.ar/promos/vea-noviembre26
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT13H
+DESCRIPTION:Mañana 20% en Vea
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:PT0S
+DESCRIPTION:Hoy 20% en Vea
+END:VALARM
+END:VEVENT
+END:VCALENDAR

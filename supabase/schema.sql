@@ -59,3 +59,15 @@ create policy "ingresos propios" on public.ingresos for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 create policy "pagos propios" on public.pagos_fijos for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+-- Tareas mensuales sin montos (por ejemplo, pagos que se hacen con plata de otra persona).
+create table if not exists public.tareas (
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  mes text not null check (mes ~ '^\d{4}-\d{2}$'),
+  clave text not null,
+  hecho_el date not null default current_date,
+  primary key (user_id, mes, clave)
+);
+alter table public.tareas enable row level security;
+create policy "tareas propias" on public.tareas for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);

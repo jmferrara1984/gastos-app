@@ -1,0 +1,24 @@
+name: Actualizar promos
+on:
+  schedule:
+    - cron: "0 10 * * 1,4"  # lunes y jueves, 7 de la mañana en Argentina
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  promos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/promos.py promos.json promos.ics
+      - name: Guardar si cambió
+        run: |
+          if git diff --quiet -- promos.json promos.ics; then echo "Sin cambios"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add promos.json promos.ics
+          git commit -m "Actualizar promos"
+          git push
