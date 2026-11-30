@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mis gastos</title>
+  <meta name="description" content="Cuánto te queda para gastar hasta el cierre de la tarjeta, categoría por categoría.">
+  <meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c111b" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Mis gastos">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-hoy" viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5h4v5"/></symbol>
+      <symbol id="i-mes" viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M6.5 16V9.5"/><path d="M11 16V5.5"/><path d="M15.5 16v-4"/><path d="M20 16V8"/></symbol>
+      <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+      <symbol id="i-cuenta" viewBox="0 0 24 24"><path d="M3.5 9 12 4.5 20.5 9"/><path d="M4 20h16"/><path d="M6.5 11v6"/><path d="M10.5 11v6"/><path d="M13.5 11v6"/><path d="M17.5 11v6"/></symbol>
+      <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></symbol>
+      <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="top">
+    <div class="top-in">
+      <div>
+        <h1 class="brand">Mis gastos</h1>
+        <p class="ciclo" id="ciclo"></p>
+      </div>
+      <span class="sync cargando" id="sync">Conectando</span>
+    </div>
+  </header>
+
+  <main id="app">
+    <div class="banner" id="banner-plan" hidden>
+      <p>Este link trae un plan de gastos: <strong id="banner-plan-nombre"></strong>. ¿Lo cargo en este teléfono?</p>
+      <div class="row">
+        <button class="btn primary" type="button" id="plan-aceptar">Cargar el plan</button>
+        <button class="btn ghost" type="button" id="plan-rechazar">Ahora no</button>
+      </div>
+    </div>
+
+    <!-- INGRESO -->
+    <section class="login" id="v-login" hidden aria-labelledby="t-login">
+      <h2 id="t-login">Entrá a tu cuenta</h2>
+      <p>Tus gastos se guardan en la nube y los ves igual en el celular y en la compu.</p>
+      <form class="form card" id="form-login" novalidate>
+        <label for="l-email"><span class="campo-label">Mail</span><input id="l-email" type="email" autocomplete="email" inputmode="email" required></label>
+        <label for="l-pass"><span class="campo-label">Contraseña</span><input id="l-pass" type="password" autocomplete="current-password" minlength="8" required></label>
+        <p class="error" id="l-error" role="alert" hidden></p>
+        <p class="ok-msg" id="l-ok" role="status" hidden></p>
+        <button class="btn primary grande" type="submit" id="l-entrar">Entrar</button>
+        <button class="btn ghost" type="button" id="l-crear">Es la primera vez: crear mi cuenta</button>
+      </form>
+    </section>
+
+    <!-- HOY -->
+    <section class="view" id="v-hoy" aria-labelledby="t-hoy" hidden>
+      <h2 class="sr" id="t-hoy">Hoy</h2>
+
+      <div class="card vacio-plan" id="hoy-vacio" hidden>
+        <h3>Todavía no cargaste el plan del mes</h3>
+        <p>Abrí el link de tu plan que te pasé por el chat, o completá los montos en Ajustes: resguardo, cuotas, presupuesto por categoría y fechas de la tarjeta.</p>
+        <a class="btn primary" href="#ajustes">Ir a Ajustes</a>
+      </div>
+
+      <div class="view" id="hoy-lleno">
+        <div class="card saldo">
+          <p class="saldo-label">Te queda para gastar hasta el cierre</p>
+          <p class="saldo-monto num" id="disponible">$ —</p>
+          <p class="saldo-sub"><b class="num" id="por-dia">—</b> por día · <span id="dias-rest">—</span></p>
+          <div class="barra" role="img" id="barra-resguardo"><div class="barra-fill" id="barra-resguardo-fill"></div></div>
+          <div class="saldo-pie"><span id="usado-txt"></span><span id="resguardo-txt"></span></div>
+        </div>
+        <div class="aviso" id="aviso" hidden><svg aria-hidden="true"><use href="#i-info"/></svg><p id="aviso-txt"></p></div>
+
+        <div class="seccion">
+          <div class="seccion-head">
+            <h3>Por categoría</h3>
+            <p class="ayuda">La rayita marca lo esperado a hoy.</p>
+          </div>
+          <ul class="card lista cats" id="cats"></ul>
+        </div>
+
+        <div class="seccion">
+          <div class="seccion-head">
+            <h3>Últimos gastos</h3>
+            <a class="link" href="#mes">Ver todos</a>
+          </div>
+          <ul class="card lista movs" id="ultimos"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- MES -->
+    <section class="view" id="v-mes" aria-labelledby="t-mes" hidden>
+      <h2 class="vista-titulo" id="t-mes">Este ciclo</h2>
+      <div class="seccion">
+        <div class="seccion-head">
+          <h3>Súper por semana</h3>
+          <p class="ayuda" id="super-tope-txt"></p>
+        </div>
+        <div class="card"><div class="semanas" id="semanas" role="img"></div></div>
+      </div>
+      <div class="seccion">
+        <div class="card lista lineas" id="resumen-lineas"></div>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head">
+          <h3>Todos los gastos</h3>
+          <p class="ayuda" id="movs-count"></p>
+        </div>
+        <ul class="card lista movs" id="todos"></ul>
+      </div>
+    </section>
+
+    <!-- CARGAR -->
+    <section class="view" id="v-cargar" aria-labelledby="t-cargar" hidden>
+      <h2 class="vista-titulo" id="t-cargar">Cargar un gasto</h2>
+      <form class="form" id="form-gasto" novalidate>
+        <label class="monto-campo" for="g-monto">
+          <span class="campo-label">Monto</span>
+          <span class="monto-input"><span aria-hidden="true">$</span><input id="g-monto" name="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0" required></span>
+        </label>
+        <fieldset class="chips" id="g-cats">
+          <legend class="campo-label">Categoría</legend>
+        </fieldset>
+        <fieldset class="chips chips-chicos">
+          <legend class="campo-label">Medio</legend>
+          <label><input type="radio" name="medio" value="Visa" checked><span>Visa</span></label>
+          <label><input type="radio" name="medio" value="MODO"><span>MODO</span></label>
+          <label><input type="radio" name="medio" value="Débito"><span>Débito</span></label>
+          <label><input type="radio" name="medio" value="Efectivo"><span>Efectivo</span></label>
+        </fieldset>
+        <div class="dos">
+          <label for="g-fecha"><span class="campo-label">Fecha</span><input id="g-fecha" name="fecha" type="date" required></label>
+          <label for="g-detalle"><span class="campo-label">Detalle</span><input id="g-detalle" name="detalle" type="text" maxlength="60" placeholder="Changomás, promo lunes" autocomplete="off"></label>
+        </div>
+        <p class="error" id="g-error" role="alert" hidden></p>
+        <button class="btn primary grande" type="submit">Guardar gasto</button>
+      </form>
+    </section>
+
+    <!-- CUENTA -->
+    <section class="view" id="v-cuenta" aria-labelledby="t-cuenta" hidden>
+      <h2 class="vista-titulo" id="t-cuenta">Cuenta del banco</h2>
+      <div class="seccion">
+        <div class="card lista lineas" id="flujo"></div>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3>Pagos fijos del mes</h3></div>
+        <ul class="card lista movs" id="fijos"></ul>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3>Cargar un ingreso</h3></div>
+        <form class="form" id="form-ingreso" novalidate>
+          <fieldset class="chips chips-chicos" id="i-conceptos">
+            <legend class="campo-label">Concepto</legend>
+            <label><input type="radio" name="concepto" value="Sueldo" checked><span>Sueldo</span></label>
+            <label><input type="radio" name="concepto" value="SAC"><span>Aguinaldo</span></label>
+            <label><input type="radio" name="concepto" value="Reintegro"><span>Reintegro</span></label>
+            <label><input type="radio" name="concepto" value="Otro"><span>Otro</span></label>
+          </fieldset>
+          <div class="dos">
+            <label for="i-monto"><span class="campo-label">Monto</span><input id="i-monto" name="monto" type="text" inputmode="decimal" placeholder="1.500.000" autocomplete="off"></label>
+            <label for="i-fecha"><span class="campo-label">Fecha</span><input id="i-fecha" name="fecha" type="date"></label>
+          </div>
+          <p class="error" id="i-error" role="alert" hidden></p>
+          <button class="btn primary" type="submit">Guardar ingreso</button>
+        </form>
+        <ul class="card lista movs" id="ingresos"></ul>
+      </div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section class="view" id="v-ajustes" aria-labelledby="t-ajustes" hidden>
+      <h2 class="vista-titulo" id="t-ajustes">Ajustes</h2>
+      <div class="seccion">
+        <div class="seccion-head"><h3>Plan del ciclo</h3></div>
+        <form class="form card" id="form-plan" novalidate>
+          <label for="p-nombre"><span class="campo-label">Nombre del ciclo</span><input id="p-nombre" type="text" placeholder="Resumen de enero"></label>
+          <div class="tres">
+            <label for="p-inicio"><span class="campo-label">Desde</span><input id="p-inicio" type="date"></label>
+            <label for="p-cierre"><span class="campo-label">Cierre</span><input id="p-cierre" type="date"></label>
+            <label for="p-vence"><span class="campo-label">Vence</span><input id="p-vence" type="date"></label>
+          </div>
+          <div class="dos">
+            <label for="p-resguardo"><span class="campo-label">Resguardo en pesos</span><input id="p-resguardo" type="text" inputmode="decimal"></label>
+            <label for="p-yaentro"><span class="campo-label">Ya entró en la tarjeta</span><input id="p-yaentro" type="text" inputmode="decimal"></label>
+            <label for="p-cuotas"><span class="campo-label">Cuotas anteriores (las tuyas)</span><input id="p-cuotas" type="text" inputmode="decimal"></label>
+            <label for="p-super"><span class="campo-label">Tope de súper por semana</span><input id="p-super" type="text" inputmode="decimal"></label>
+          </div>
+          <p class="campo-label">Presupuesto por categoría</p>
+          <div class="dos" id="p-cats"></div>
+          <p class="campo-label">Pagos fijos de la cuenta</p>
+          <div class="dos" id="p-fijos"></div>
+          <div class="dos">
+            <label for="p-sueldo"><span class="campo-label">Sueldo neto esperado</span><input id="p-sueldo" type="text" inputmode="decimal"></label>
+            <label for="p-reint"><span class="campo-label">Reintegro a cobrar</span><input id="p-reint" type="text" inputmode="decimal"></label>
+          </div>
+          <p class="ok-msg" id="p-ok" role="status" hidden>Plan guardado.</p>
+          <button class="btn primary" type="submit">Guardar plan</button>
+        </form>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3>Copia de seguridad</h3></div>
+        <p class="ayuda">Tus datos ya están en la nube. Igual podés bajar una copia cuando quieras.</p>
+        <div class="row">
+          <button class="btn" type="button" id="b-exportar">Descargar copia</button>
+          <button class="btn" type="button" id="b-copiar">Copiar como texto</button>
+        </div>
+        <p class="ok-msg" id="b-msg" role="status" hidden></p>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3>Sesión</h3></div>
+        <p class="ayuda" id="s-email"></p>
+        <div class="row"><button class="btn" type="button" id="b-salir">Cerrar sesión</button></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Secciones">
+    <a href="#hoy" data-tab="hoy"><svg><use href="#i-hoy"/></svg><span>Hoy</span></a>
+    <a href="#mes" data-tab="mes"><svg><use href="#i-mes"/></svg><span>Mes</span></a>
+    <a href="#cargar" data-tab="cargar" class="tab-cargar"><span class="tab-cargar-btn"><svg><use href="#i-mas"/></svg></span><span>Cargar</span></a>
+    <a href="#cuenta" data-tab="cuenta"><svg><use href="#i-cuenta"/></svg><span>Cuenta</span></a>
+    <a href="#ajustes" data-tab="ajustes"><svg><use href="#i-ajustes"/></svg><span>Ajustes</span></a>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

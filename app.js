@@ -1,0 +1,479 @@
+(() => {
+  'use strict';
+
+  // ---------- utilidades ----------
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const peso = (n) => (n < 0 ? '−$' : '$') + Math.round(Math.abs(Number(n) || 0)).toLocaleString('es-AR');
+  const hoyISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const dn = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+  const isoDe = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
+  const fechaCorta = (iso) => { const [, m, d] = String(iso).slice(0, 10).split('-'); return `${Number(d)}/${Number(m)}`; };
+  const parseMonto = (s) => {
+    const t = String(s ?? '').trim().replace(/\$|\s/g, '');
+    if (!t) return NaN;
+    if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'));
+    if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''));
+    return Number(t);
+  };
+  const montoTxt = (n) => (n == null || n === '' ? '' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 }));
+  const ICON = (name) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('aria-hidden', 'true'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#i-' + name); s.append(u); return s; };
+
+  let toastTimer;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
+  function mostrar(id, txt) { const p = $(id); if (!p) return; p.textContent = txt || ''; p.hidden = !txt; }
+  function setSync(estado, txt) { const s = $('sync'); s.className = 'sync ' + estado; s.textContent = txt; }
+
+  // ---------- conexión ----------
+  // La conexión llega una sola vez por link (#conectar=<base64url {u,k}>) y queda guardada en este navegador.
+  (function leerConexionDelLink() {
+    const m = location.hash.match(/^#conectar=([A-Za-z0-9_-]+)/);
+    if (!m) return;
+    try {
+      const c = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.u) && c.k) localStorage.setItem('mg-conexion', JSON.stringify({ supabaseUrl: c.u, supabaseKey: c.k }));
+    } catch { /* link roto */ }
+    history.replaceState(null, '', location.pathname + '#hoy');
+  })();
+  let guardada = {};
+  try { guardada = JSON.parse(localStorage.getItem('mg-conexion') || '{}'); } catch { /* nada */ }
+  const CFG = (window.GASTOS_CONFIG && window.GASTOS_CONFIG.supabaseUrl) ? window.GASTOS_CONFIG : guardada;
+  const conectado = !!(CFG.supabaseUrl && CFG.supabaseKey && window.supabase);
+  const sb = conectado ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
+
+  const S = { user: null, plan: null, gastos: [], ingresos: [], pagos: [] };
+  const cacheKey = () => 'mg-cache-' + (S.user ? S.user.id : 'x');
+  function guardarCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos })); } catch { /* sin almacenamiento */ } }
+  function leerCache() { try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); if (c) Object.assign(S, c); } catch { /* nada */ } }
+
+  async function cargarTodo() {
+    setSync('cargando', 'Actualizando');
+    try {
+      const { data: planes, error: e1 } = await sb.from('planes').select('id, datos, creado').eq('activo', true).order('creado', { ascending: false }).limit(1);
+      if (e1) throw e1;
+      S.plan = planes && planes[0] ? planes[0] : null;
+      if (S.plan) {
+        const [g, i, p] = await Promise.all([
+          sb.from('gastos').select('id, fecha, categoria, monto, medio, detalle, creado').eq('plan_id', S.plan.id).order('fecha', { ascending: false }).order('creado', { ascending: false }),
+          sb.from('ingresos').select('id, fecha, concepto, monto, creado').eq('plan_id', S.plan.id).order('fecha', { ascending: false }),
+          sb.from('pagos_fijos').select('clave, monto, fecha').eq('plan_id', S.plan.id),
+        ]);
+        for (const r of [g, i, p]) if (r.error) throw r.error;
+        S.gastos = g.data; S.ingresos = i.data; S.pagos = p.data;
+      } else { S.gastos = []; S.ingresos = []; S.pagos = []; }
+      guardarCache();
+      setSync('', 'Al día');
+    } catch (err) {
+      console.warn(err);
+      setSync('offline', navigator.onLine ? 'Sin conexión con la base' : 'Sin internet');
+    }
+    render();
+  }
+
+  // ---------- cálculos ----------
+  function calcular() {
+    const P = S.plan && S.plan.datos;
+    if (!P) return null;
+    const totalDias = dn(P.cierre) - dn(P.inicio) + 1;
+    const hoy = hoyISO();
+    const dias = Math.min(totalDias, Math.max(0, dn(hoy) - dn(P.inicio) + 1));
+    const frac = totalDias > 0 ? dias / totalDias : 1;
+    const nSem = Math.ceil(totalDias / 7);
+    const semanaDe = (iso) => Math.min(nSem - 1, Math.max(0, Math.floor((dn(iso) - dn(P.inicio)) / 7)));
+    const semEmpezadas = dias > 0 ? semanaDe(hoy) + 1 : 0;
+    const gastosCiclo = S.gastos.filter((g) => g.fecha >= P.inicio);
+    const tope = Number(P.topeSuperSemana) || 0;
+
+    const cats = (P.categorias || []).map((c) => {
+      const presupuesto = Number(c.presupuesto) || 0;
+      const gastado = gastosCiclo.filter((g) => g.categoria === c.clave).reduce((s, g) => s + Number(g.monto), 0);
+      const esperado = c.clave === 'super' && tope ? Math.min(presupuesto, semEmpezadas * tope) : presupuesto * frac;
+      const estado = gastado > presupuesto ? 'excedido' : (gastado > esperado + presupuesto * 0.15 ? 'atento' : 'ok');
+      return { ...c, presupuesto, gastado, esperado, restante: presupuesto - gastado, estado };
+    });
+    const presupuestoVar = cats.reduce((s, c) => s + c.presupuesto, 0);
+    const gastadoVar = cats.reduce((s, c) => s + c.gastado, 0);
+    const comprometido = (Number(P.yaEntro) || 0) + (Number(P.cuotas) || 0);
+    const disponible = (Number(P.resguardo) || 0) - comprometido - gastadoVar;
+    const diasRest = Math.max(1, totalDias - dias + 1);
+    const proyeccion = dias >= 7 ? gastadoVar / dias * totalDias : null;
+
+    const semanas = Array.from({ length: nSem }, (_, i) => {
+      const desde = dn(P.inicio) + i * 7, hasta = Math.min(desde + 6, dn(P.cierre));
+      const gastado = gastosCiclo.filter((g) => g.categoria === 'super' && semanaDe(g.fecha) === i).reduce((s, g) => s + Number(g.monto), 0);
+      return { i, desde: isoDe(desde), hasta: isoDe(hasta), gastado };
+    });
+
+    const suma = (rows) => rows.reduce((s, r) => s + Number(r.monto), 0);
+    const sueldoCargado = suma(S.ingresos.filter((r) => r.concepto === 'Sueldo'));
+    const sueldo = sueldoCargado > 0 ? sueldoCargado : (Number(P.sueldoEsperado) || 0);
+    const sac = suma(S.ingresos.filter((r) => r.concepto === 'SAC'));
+    const reintCobrado = suma(S.ingresos.filter((r) => r.concepto === 'Reintegro'));
+    const otros = suma(S.ingresos.filter((r) => r.concepto === 'Otro'));
+    const reintEsperado = Number(P.reintegro && P.reintegro.monto) || 0;
+    const fijos = (P.fijos || []).map((f) => { const pago = S.pagos.find((x) => x.clave === f.clave); return { ...f, previsto: Number(f.monto) || 0, pago, monto: pago ? Number(pago.monto) : Number(f.monto) || 0 }; });
+    const fijosTotal = fijos.reduce((s, f) => s + f.monto, 0);
+    const fijosPend = fijos.filter((f) => !f.pago).reduce((s, f) => s + f.monto, 0);
+
+    return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, disponible, porDia: disponible / diasRest, proyeccion, semanas, tope,
+      sueldo, sueldoCargado, sac, reintCobrado, reintEsperado, reintPend: Math.max(0, reintEsperado - reintCobrado), otros, fijos, fijosTotal, fijosPend,
+      libre: sueldo + sac + reintCobrado + otros - fijosTotal };
+  }
+
+  // ---------- render ----------
+  const catNombre = (clave) => { const c = S.plan && S.plan.datos.categorias.find((x) => x.clave === clave); return c ? c.nombre : clave; };
+  const textoEstado = { atento: 'Por encima del ritmo', excedido: 'Pasado' };
+
+  function filaMov(r, tipo) {
+    const li = el('li', 'mov');
+    const ini = tipo === 'ingreso' ? '+' : (catNombre(r.categoria) || '?').slice(0, 1).toUpperCase();
+    li.append(el('span', 'mov-ico', ini));
+    const det = el('div', 'mov-det');
+    if (tipo === 'ingreso') {
+      const nombre = r.concepto === 'SAC' ? 'Aguinaldo (SAC)' : r.concepto === 'Reintegro' ? ((S.plan && S.plan.datos.reintegro && S.plan.datos.reintegro.nombre) || 'Reintegro') : r.concepto;
+      det.append(el('p', null, nombre), el('p', 'sec', fechaCorta(r.fecha)));
+    } else {
+      det.append(el('p', null, r.detalle || catNombre(r.categoria)), el('p', 'sec', [fechaCorta(r.fecha), catNombre(r.categoria), r.medio].filter(Boolean).join(' · ')));
+    }
+    li.append(det, el('span', 'mov-monto num' + (tipo === 'ingreso' ? ' ingreso' : ''), (tipo === 'ingreso' ? '+' : '') + peso(r.monto)));
+    li.append(botonBorrar(tipo === 'ingreso' ? 'ingresos' : 'gastos', r.id, det.firstChild.textContent));
+    return li;
+  }
+
+  function botonBorrar(tabla, id, label) {
+    const b = el('button', 'icon-btn'); b.type = 'button'; b.setAttribute('aria-label', 'Borrar ' + label); b.append(ICON('x'));
+    let armado = false, t;
+    b.addEventListener('click', async () => {
+      if (!armado) { armado = true; b.classList.add('armado'); b.setAttribute('aria-label', 'Tocá de nuevo para borrar ' + label); t = setTimeout(() => { armado = false; b.classList.remove('armado'); }, 3500); return; }
+      clearTimeout(t); b.disabled = true;
+      const { error } = await sb.from(tabla).delete().eq('id', id);
+      if (error) { toast('No se pudo borrar. Revisá la conexión.'); b.disabled = false; return; }
+      S[tabla] = S[tabla].filter((x) => x.id !== id); guardarCache(); render(); toast('Borrado');
+    });
+    return b;
+  }
+
+  function render() {
+    const C = calcular();
+    const tienePlan = !!C;
+    $('hoy-vacio').hidden = tienePlan;
+    $('hoy-lleno').hidden = !tienePlan;
+    $('ciclo').textContent = tienePlan ? `${C.P.nombre || 'Ciclo'} · cierra el ${fechaCorta(C.P.cierre)}, vence el ${fechaCorta(C.P.vence)}` : 'Sin plan cargado';
+    renderPlanForm();
+    renderCategoriasForm();
+    if (!tienePlan) { ['ultimos', 'todos', 'ingresos', 'fijos'].forEach((id) => $(id).replaceChildren()); return; }
+
+    // Hoy
+    $('disponible').textContent = peso(C.disponible);
+    $('disponible').classList.toggle('neg', C.disponible < 0);
+    $('por-dia').textContent = peso(Math.max(0, C.porDia));
+    $('dias-rest').textContent = C.diasRest === 1 ? 'último día' : `${C.diasRest} días`;
+    const usado = Math.max(0, Math.min(1, (C.comprometido + C.gastadoVar) / (Number(C.P.resguardo) || 1)));
+    $('barra-resguardo-fill').style.width = (usado * 100).toFixed(1) + '%';
+    $('barra-resguardo').setAttribute('aria-label', `Usaste el ${Math.round(usado * 100)}% del resguardo`);
+    $('usado-txt').textContent = `Usado ${Math.round(usado * 100)}%`;
+    $('resguardo-txt').textContent = `Resguardo ${peso(C.P.resguardo)}`;
+
+    const malas = C.cats.filter((c) => c.estado !== 'ok');
+    const aviso = $('aviso');
+    let msg = '';
+    if (C.disponible < 0) { msg = `Te pasaste del resguardo por ${peso(-C.disponible)}. Lo que falte para la tarjeta va a salir del sueldo.`; aviso.className = 'aviso bad'; }
+    else if (malas.length) { msg = 'Ojo con ' + malas.map((c) => `${c.nombre.toLowerCase()} (${Math.round(c.gastado / c.presupuesto * 100)}% usado)`).join(' y ') + '.'; aviso.className = 'aviso warn'; }
+    else if (C.proyeccion != null) { const d = C.presupuestoVar - C.proyeccion; msg = d >= 0 ? `A este ritmo cerrás ${peso(d)} por debajo del presupuesto.` : `A este ritmo cerrás ${peso(-d)} por encima del presupuesto.`; aviso.className = 'aviso' + (d < 0 ? ' warn' : ''); }
+    else if (C.reintPend > 0) { msg = `Te deben ${peso(C.reintPend)} de ${(C.P.reintegro && C.P.reintegro.nombre) || 'reintegros'}. Cargalo en Cuenta cuando lo cobres.`; aviso.className = 'aviso'; }
+    $('aviso-txt').textContent = msg; aviso.hidden = !msg;
+
+    $('cats').replaceChildren(...C.cats.map((c) => {
+      const li = el('li', 'cat ' + c.estado);
+      const top = el('div', 'cat-top');
+      const nom = el('span', 'cat-nombre', c.nombre);
+      if (c.estado !== 'ok') nom.append(el('span', 'estado ' + c.estado, textoEstado[c.estado]));
+      const nums = el('span', 'cat-nums');
+      const b = el('b', 'num', peso(c.gastado));
+      nums.append(b, ` de ${peso(c.presupuesto)} · ` + (c.restante >= 0 ? `quedan ${peso(c.restante)}` : `pasado por ${peso(-c.restante)}`));
+      top.append(nom, nums);
+      const barra = el('div', 'barra'); barra.setAttribute('role', 'img'); barra.setAttribute('aria-label', `${c.nombre}: ${Math.round(c.gastado / (c.presupuesto || 1) * 100)}% usado`);
+      const fill = el('div', 'barra-fill'); fill.style.width = Math.min(100, c.gastado / (c.presupuesto || 1) * 100) + '%';
+      const ritmo = el('div', 'ritmo'); ritmo.style.left = Math.min(100, c.esperado / (c.presupuesto || 1) * 100) + '%';
+      barra.append(fill, ritmo);
+      li.append(top, barra);
+      return li;
+    }));
+
+    const ult = S.gastos.slice(0, 5);
+    $('ultimos').replaceChildren(...(ult.length ? ult.map((g) => filaMov(g, 'gasto')) : [el('li', 'vacio', 'Todavía no cargaste gastos. Tocá Cargar abajo para sumar el primero.')]));
+
+    // Mes
+    $('super-tope-txt').textContent = C.tope ? `Tope ${peso(C.tope)} por semana` : '';
+    const max = Math.max(C.tope * 1.25, ...C.semanas.map((w) => w.gastado), 1);
+    const hoy = hoyISO();
+    const sem = $('semanas'); sem.style.setProperty('--n', C.semanas.length);
+    sem.setAttribute('aria-label', 'Súper por semana: ' + C.semanas.map((w) => `${fechaCorta(w.desde)} ${peso(w.gastado)}`).join(', '));
+    sem.replaceChildren(...C.semanas.map((w) => {
+      const d = el('div', 'semana' + (w.gastado > C.tope && C.tope ? ' pasada' : '') + (hoy >= w.desde && hoy <= w.hasta ? ' actual' : ''));
+      const col = el('div', 'semana-col');
+      const f = el('div', 'semana-fill'); f.style.height = (w.gastado / max * 100) + '%';
+      col.append(f);
+      if (C.tope) { const t = el('div', 'semana-tope'); t.style.bottom = (C.tope / max * 100) + '%'; col.append(t); }
+      d.append(el('b', 'num', peso(w.gastado)), col, el('span', 'sec', `${fechaCorta(w.desde)} al ${fechaCorta(w.hasta)}`));
+      return d;
+    }));
+    const linea = (a, b, cls) => { const d = el('div', 'linea' + (cls ? ' ' + cls : '')); d.append(el('span', null, a), el('span', 'num', b)); return d; };
+    $('resumen-lineas').replaceChildren(
+      linea('Resguardo para la tarjeta', peso(C.P.resguardo)),
+      linea('Ya entró en la tarjeta', '−' + peso(C.P.yaEntro || 0)),
+      linea('Cuotas anteriores', '−' + peso(C.P.cuotas || 0)),
+      linea('Gastado en el ciclo', '−' + peso(C.gastadoVar)),
+      linea('Te queda', peso(C.disponible), 'total'),
+    );
+    $('movs-count').textContent = S.gastos.length ? `${S.gastos.length} en total` : '';
+    $('todos').replaceChildren(...(S.gastos.length ? S.gastos.map((g) => filaMov(g, 'gasto')) : [el('li', 'vacio', 'Sin gastos cargados en este ciclo.')]));
+
+    // Cuenta
+    const l = (a, b, cls) => linea(a, b, cls);
+    const libre = l('Libre después de los fijos', peso(C.libre), 'total');
+    libre.lastChild.classList.add(C.libre < 0 ? 'neg' : 'pos');
+    $('flujo').replaceChildren(
+      l(C.sueldoCargado > 0 ? 'Sueldo cobrado' : 'Sueldo esperado', peso(C.sueldo)),
+      l('Aguinaldo (SAC)', C.sac ? peso(C.sac) : 'sin cargar'),
+      ...(C.reintEsperado ? [l(`${(C.P.reintegro && C.P.reintegro.nombre) || 'Reintegro'} cobrado`, `${peso(C.reintCobrado)} de ${peso(C.reintEsperado)}`)] : []),
+      ...(C.otros ? [l('Otros ingresos', peso(C.otros))] : []),
+      l('Pagos fijos', '−' + peso(C.fijosTotal)),
+      libre,
+    );
+    $('fijos').replaceChildren(...(C.fijos.length ? C.fijos.map(filaFijo) : [el('li', 'vacio', 'No hay pagos fijos en el plan.')]));
+    $('ingresos').replaceChildren(...(S.ingresos.length ? S.ingresos.map((r) => filaMov(r, 'ingreso')) : [el('li', 'vacio', 'Cuando cobres el sueldo o el aguinaldo, cargalo acá.')]));
+  }
+
+  function filaFijo(f) {
+    const li = el('li', 'fijo');
+    const top = el('div', 'fijo-top');
+    const izq = el('div'); izq.append(el('p', null, f.nombre)); if (f.nota) izq.append(el('p', 'sec', f.nota));
+    const der = el('div'); der.style.textAlign = 'right';
+    der.append(el('p', 'num', peso(f.monto)));
+    if (f.pago) { const s = el('span', 'pagado'); s.append(ICON('check'), `Pagado el ${fechaCorta(f.pago.fecha)}`); der.append(s); }
+    top.append(izq, der);
+    li.append(top);
+    const acc = el('div', 'fijo-acc');
+    if (!f.pago) {
+      const inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = 'f-' + f.clave; inp.value = montoTxt(f.previsto); inp.setAttribute('aria-label', 'Monto pagado de ' + f.nombre);
+      const b = el('button', 'btn', 'Marcar como pagado'); b.type = 'button';
+      b.addEventListener('click', async () => {
+        const monto = parseMonto(inp.value);
+        if (!(monto > 0)) { inp.setAttribute('aria-invalid', 'true'); toast('Poné el monto que pagaste, por ejemplo 250.000,50'); return; }
+        b.disabled = true;
+        const row = { plan_id: S.plan.id, clave: f.clave, monto, fecha: hoyISO() };
+        const { error } = await sb.from('pagos_fijos').upsert(row);
+        if (error) { b.disabled = false; toast('No se guardó. Revisá la conexión.'); return; }
+        S.pagos = S.pagos.filter((x) => x.clave !== f.clave).concat([row]); guardarCache(); render(); toast(`${f.nombre}: pagado`);
+      });
+      acc.append(inp, b);
+    } else {
+      const b = el('button', 'btn ghost', 'Desmarcar'); b.type = 'button';
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        const { error } = await sb.from('pagos_fijos').delete().eq('plan_id', S.plan.id).eq('clave', f.clave);
+        if (error) { b.disabled = false; toast('No se pudo desmarcar.'); return; }
+        S.pagos = S.pagos.filter((x) => x.clave !== f.clave); guardarCache(); render();
+      });
+      acc.append(b);
+    }
+    li.append(acc);
+    return li;
+  }
+
+  function renderCategoriasForm() {
+    const cont = $('g-cats');
+    const cats = (S.plan && S.plan.datos.categorias) || [];
+    const actual = (cont.querySelector('input:checked') || {}).value;
+    const legend = cont.querySelector('legend');
+    cont.replaceChildren(legend, ...cats.map((c, i) => {
+      const lab = el('label'); const inp = el('input'); inp.type = 'radio'; inp.name = 'categoria'; inp.value = c.clave;
+      inp.checked = actual ? actual === c.clave : i === 0;
+      lab.append(inp, el('span', null, c.nombre)); return lab;
+    }));
+  }
+
+  let planFormPintado = null;
+  function renderPlanForm() {
+    const P = S.plan && S.plan.datos;
+    const id = S.plan ? S.plan.id + JSON.stringify(P) : 'vacio';
+    if (planFormPintado === id || document.activeElement && $('form-plan').contains(document.activeElement)) return;
+    planFormPintado = id;
+    const D = P || { categorias: [{ clave: 'super', nombre: 'Súper' }, { clave: 'nafta', nombre: 'Nafta' }, { clave: 'delivery', nombre: 'Delivery' }, { clave: 'servicios', nombre: 'Servicios' }, { clave: 'imprevistos', nombre: 'Imprevistos' }], fijos: [{ clave: 'hipoteca', nombre: 'Hipoteca' }, { clave: 'alquiler', nombre: 'Alquiler' }] };
+    $('p-nombre').value = D.nombre || '';
+    $('p-inicio').value = D.inicio || ''; $('p-cierre').value = D.cierre || ''; $('p-vence').value = D.vence || '';
+    $('p-resguardo').value = montoTxt(D.resguardo); $('p-yaentro').value = montoTxt(D.yaEntro); $('p-cuotas').value = montoTxt(D.cuotas); $('p-super').value = montoTxt(D.topeSuperSemana);
+    $('p-sueldo').value = montoTxt(D.sueldoEsperado); $('p-reint').value = montoTxt(D.reintegro && D.reintegro.monto);
+    const campos = (lista, pref) => lista.map((c) => { const lab = el('label'); lab.htmlFor = pref + c.clave; const inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = pref + c.clave; inp.dataset.clave = c.clave; inp.dataset.nombre = c.nombre; if (c.nota) inp.dataset.nota = c.nota; inp.value = montoTxt(c.presupuesto ?? c.monto); lab.append(el('span', 'campo-label', c.nombre), inp); return lab; });
+    $('p-cats').replaceChildren(...campos(D.categorias || [], 'pc-'));
+    $('p-fijos').replaceChildren(...campos(D.fijos || [], 'pf-'));
+  }
+
+  // ---------- navegación ----------
+  const VISTAS = ['hoy', 'mes', 'cargar', 'cuenta', 'ajustes'];
+  function irA() {
+    if (!S.user) return;
+    const h = location.hash.replace('#', '');
+    const v = VISTAS.includes(h) ? h : 'hoy';
+    VISTAS.forEach((x) => { $('v-' + x).hidden = x !== v; });
+    document.querySelectorAll('.tabs a').forEach((a) => { if (a.dataset.tab === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (v === 'cargar') { if (!$('g-fecha').value) $('g-fecha').value = hoyISO(); setTimeout(() => $('g-monto').focus(), 60); }
+    if (v === 'cuenta' && !$('i-fecha').value) $('i-fecha').value = hoyISO();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', irA);
+
+  // ---------- formularios ----------
+  $('form-gasto').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!S.plan) { mostrar('g-error', 'Primero cargá el plan del mes en Ajustes.'); return; }
+    const f = e.currentTarget;
+    const monto = parseMonto($('g-monto').value);
+    if (!(monto > 0)) { $('g-monto').setAttribute('aria-invalid', 'true'); mostrar('g-error', 'Escribí el monto, por ejemplo 45.000 o 45000,50.'); $('g-monto').focus(); return; }
+    $('g-monto').removeAttribute('aria-invalid'); mostrar('g-error', '');
+    const fd = new FormData(f);
+    const row = { plan_id: S.plan.id, fecha: fd.get('fecha') || hoyISO(), categoria: fd.get('categoria'), medio: fd.get('medio'), detalle: String(fd.get('detalle') || '').trim() || null, monto };
+    const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Guardando…';
+    const { data, error } = await sb.from('gastos').insert(row).select('id, fecha, categoria, monto, medio, detalle, creado').single();
+    btn.disabled = false; btn.textContent = 'Guardar gasto';
+    if (error) { mostrar('g-error', 'No se guardó. Revisá la conexión y probá de nuevo.'); return; }
+    S.gastos = [data, ...S.gastos].sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.creado).localeCompare(String(a.creado)));
+    guardarCache();
+    $('g-monto').value = ''; $('g-detalle').value = '';
+    render();
+    toast(`Guardado: ${peso(monto)} en ${catNombre(row.categoria)}`);
+    location.hash = '#hoy';
+  });
+
+  $('form-ingreso').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!S.plan) { mostrar('i-error', 'Primero cargá el plan del mes en Ajustes.'); return; }
+    const monto = parseMonto($('i-monto').value);
+    if (!(monto > 0)) { $('i-monto').setAttribute('aria-invalid', 'true'); mostrar('i-error', 'Escribí el monto, por ejemplo 1.500.000.'); return; }
+    $('i-monto').removeAttribute('aria-invalid'); mostrar('i-error', '');
+    const fd = new FormData(e.currentTarget);
+    const row = { plan_id: S.plan.id, concepto: fd.get('concepto'), monto, fecha: $('i-fecha').value || hoyISO() };
+    const { data, error } = await sb.from('ingresos').insert(row).select('id, fecha, concepto, monto, creado').single();
+    if (error) { mostrar('i-error', 'No se guardó. Revisá la conexión y probá de nuevo.'); return; }
+    S.ingresos = [data, ...S.ingresos]; guardarCache(); $('i-monto').value = ''; render(); toast(`Ingreso guardado: ${peso(monto)}`);
+  });
+
+  function leerPlanForm() {
+    const n = (id) => { const v = parseMonto($(id).value); return Number.isFinite(v) ? v : 0; };
+    const lista = (cont) => [...$(cont).querySelectorAll('input')].map((i) => ({ clave: i.dataset.clave, nombre: i.dataset.nombre, ...(i.dataset.nota ? { nota: i.dataset.nota } : {}), v: n(i.id) }));
+    const prev = (S.plan && S.plan.datos) || {};
+    return {
+      ...prev,
+      nombre: $('p-nombre').value.trim() || 'Ciclo',
+      inicio: $('p-inicio').value, cierre: $('p-cierre').value, vence: $('p-vence').value,
+      resguardo: n('p-resguardo'), yaEntro: n('p-yaentro'), cuotas: n('p-cuotas'), topeSuperSemana: n('p-super'),
+      categorias: lista('p-cats').map(({ v, ...c }) => ({ ...c, presupuesto: v })),
+      fijos: lista('p-fijos').map(({ v, ...c }) => ({ ...c, monto: v })),
+      sueldoEsperado: n('p-sueldo'),
+      reintegro: { ...(prev.reintegro || { nombre: 'Reintegro' }), monto: n('p-reint') },
+    };
+  }
+
+  $('form-plan').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const datos = leerPlanForm();
+    if (!datos.inicio || !datos.cierre || datos.cierre < datos.inicio) { toast('Revisá las fechas: el cierre tiene que ser después del inicio.'); return; }
+    const r = S.plan ? await sb.from('planes').update({ datos }).eq('id', S.plan.id).select('id, datos, creado').single()
+      : await sb.from('planes').insert({ datos }).select('id, datos, creado').single();
+    if (r.error) { toast('No se guardó el plan. Revisá la conexión.'); return; }
+    S.plan = r.data; guardarCache(); planFormPintado = null; render();
+    mostrar('p-ok', 'Plan guardado.'); setTimeout(() => mostrar('p-ok', ''), 2500);
+  });
+
+  // Plan que llega por link: #plan=<base64url>
+  let planPendiente = null;
+  function leerPlanDelLink() {
+    const m = location.hash.match(/^#plan=([A-Za-z0-9_-]+)/);
+    if (!m) return;
+    try {
+      const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(escape(atob(b64)));
+      const datos = JSON.parse(json);
+      if (!datos.inicio || !datos.cierre || !Array.isArray(datos.categorias)) throw new Error('plan incompleto');
+      planPendiente = datos;
+      try { sessionStorage.setItem('mg-plan-pendiente', JSON.stringify(datos)); } catch { /* nada */ }
+    } catch { toast('El link del plan está incompleto.'); }
+    history.replaceState(null, '', location.pathname + '#hoy');
+  }
+  function ofrecerPlan() {
+    if (!planPendiente) { try { planPendiente = JSON.parse(sessionStorage.getItem('mg-plan-pendiente') || 'null'); } catch { /* nada */ } }
+    if (!planPendiente || !S.user) return;
+    $('banner-plan-nombre').textContent = planPendiente.nombre || 'plan nuevo';
+    $('banner-plan').hidden = false;
+  }
+  function cerrarBanner() { planPendiente = null; try { sessionStorage.removeItem('mg-plan-pendiente'); } catch { /* nada */ } $('banner-plan').hidden = true; }
+  $('plan-rechazar').addEventListener('click', cerrarBanner);
+  $('plan-aceptar').addEventListener('click', async () => {
+    const b = $('plan-aceptar'); b.disabled = true;
+    if (S.plan) await sb.from('planes').update({ activo: false }).eq('id', S.plan.id);
+    const { data, error } = await sb.from('planes').insert({ datos: planPendiente }).select('id, datos, creado').single();
+    b.disabled = false;
+    if (error) { toast('No se pudo cargar el plan. Revisá la conexión.'); return; }
+    cerrarBanner(); S.plan = data; S.gastos = []; S.ingresos = []; S.pagos = []; guardarCache(); planFormPintado = null; render(); toast('Plan cargado');
+  });
+
+  // Copia
+  function copiaTexto() { return JSON.stringify({ app: 'mis-gastos', exportado: new Date().toISOString(), plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos }, null, 2); }
+  $('b-exportar').addEventListener('click', () => {
+    const blob = new Blob([copiaTexto()], { type: 'application/json' });
+    const a = el('a'); a.href = URL.createObjectURL(blob); a.download = `mis-gastos-${hoyISO()}.json`; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('b-copiar').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(copiaTexto()); mostrar('b-msg', 'Copia en el portapapeles.'); } catch { mostrar('b-msg', 'Tu navegador no dejó copiar. Usá Descargar copia.'); }
+  });
+
+  // ---------- sesión ----------
+  async function entrar(crear) {
+    const email = $('l-email').value.trim(), pass = $('l-pass').value;
+    mostrar('l-error', ''); mostrar('l-ok', '');
+    if (!/^\S+@\S+\.\S+$/.test(email)) { mostrar('l-error', 'Escribí un mail válido.'); return; }
+    if (pass.length < 8) { mostrar('l-error', 'La contraseña tiene que tener al menos 8 caracteres.'); return; }
+    const btn = crear ? $('l-crear') : $('l-entrar'); btn.disabled = true;
+    const r = crear ? await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: location.origin + location.pathname } })
+      : await sb.auth.signInWithPassword({ email, password: pass });
+    btn.disabled = false;
+    if (r.error) {
+      const m = r.error.message || '';
+      mostrar('l-error', /Invalid login/i.test(m) ? 'Mail o contraseña incorrectos.' : /not confirmed/i.test(m) ? 'Falta confirmar el mail: abrí el link que te llegó y volvé a entrar.' : /already registered/i.test(m) ? 'Ese mail ya tiene cuenta. Tocá Entrar.' : 'No se pudo: ' + m);
+      return;
+    }
+    if (crear && !r.data.session) mostrar('l-ok', 'Listo. Te llegó un mail para confirmar la cuenta: abrilo, tocá el link y después entrá acá con tu mail y contraseña.');
+  }
+  $('form-login').addEventListener('submit', (e) => { e.preventDefault(); entrar(false); });
+  $('l-crear').addEventListener('click', () => entrar(true));
+  $('b-salir').addEventListener('click', async () => { await sb.auth.signOut(); });
+
+  function aplicarSesion(session) {
+    const user = session ? session.user : null;
+    const cambio = (user && user.id) !== (S.user && S.user.id);
+    S.user = user;
+    document.body.classList.toggle('sin-sesion', !user);
+    $('v-login').hidden = !!user;
+    if (!user) { VISTAS.forEach((x) => { $('v-' + x).hidden = true; }); setSync('offline', 'Sin sesión'); $('ciclo').textContent = ''; return; }
+    $('s-email').textContent = 'Entraste como ' + user.email;
+    if (cambio) { leerCache(); render(); irA(); ofrecerPlan(); cargarTodo(); }
+  }
+
+  // ---------- arranque ----------
+  leerPlanDelLink();
+  if (!conectado) {
+    document.body.classList.add('sin-sesion');
+    $('v-login').hidden = false;
+    mostrar('l-error', 'Falta conectar la app: abrí el link de conexión que te pasé por el chat, desde este mismo navegador.');
+    setSync('offline', 'Sin configurar');
+  } else {
+    sb.auth.getSession().then(({ data }) => aplicarSesion(data.session));
+    sb.auth.onAuthStateChange((_ev, session) => aplicarSesion(session));
+    window.addEventListener('online', () => S.user && cargarTodo());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.user) cargarTodo(); });
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
