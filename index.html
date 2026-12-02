@@ -25,6 +25,7 @@
       <symbol id="i-cuenta" viewBox="0 0 24 24"><path d="M3.5 9 12 4.5 20.5 9"/><path d="M4 20h16"/><path d="M6.5 11v6"/><path d="M10.5 11v6"/><path d="M13.5 11v6"/><path d="M17.5 11v6"/></symbol>
       <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-lapiz" viewBox="0 0 24 24"><path d="M4.5 19.5h4L19 9l-4-4L4.5 15.5Z"/><path d="m13 7 4 4"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></symbol>
       <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5"/><path d="M12 17.2v.1"/></symbol>
       <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7Z"/><circle cx="8" cy="9" r="1.3"/></symbol>
@@ -145,6 +146,7 @@
           <h3>Todos los gastos</h3>
           <p class="ayuda" id="movs-count"></p>
         </div>
+        <p class="ayuda">Tocá un gasto para cambiarlo o eliminarlo.</p>
         <ul class="card lista movs" id="todos"></ul>
       </div>
     </section>
@@ -152,6 +154,7 @@
     <!-- CARGAR -->
     <section class="view" id="v-cargar" aria-labelledby="t-cargar" hidden>
       <h2 class="vista-titulo" id="t-cargar">Cargar un gasto</h2>
+      <p class="ayuda" id="g-editando" hidden>Cambiá lo que quieras y tocá Guardar cambios.</p>
       <form class="form" id="form-gasto" novalidate>
         <label class="monto-campo" for="g-monto">
           <span class="campo-label">Monto</span>
@@ -160,6 +163,14 @@
         <fieldset class="chips" id="g-cats">
           <legend class="campo-label">Categoría</legend>
         </fieldset>
+        <div class="nueva-cat" id="g-nueva-cat" hidden>
+          <label for="g-nueva-nombre"><span class="campo-label">Nombre de la categoría nueva</span><input id="g-nueva-nombre" type="text" maxlength="30" placeholder="Por ejemplo, Indumentaria" autocomplete="off"></label>
+          <div class="nueva-cat-acc">
+            <button class="btn primary" type="button" id="g-nueva-ok">Agregar</button>
+            <button class="btn ghost" type="button" id="g-nueva-cancelar">Cancelar</button>
+          </div>
+          <p class="ayuda">Arranca sin presupuesto. Si querés ponerle un monto, lo hacés en Ajustes, Presupuesto por categoría.</p>
+        </div>
         <fieldset class="chips chips-chicos">
           <legend class="campo-label">Medio</legend>
           <label><input type="radio" name="medio" value="Débito" checked><span>Débito</span></label>
@@ -173,7 +184,11 @@
         </div>
         <p class="error" id="g-error" role="alert" hidden></p>
         <p class="ayuda" id="g-medio-ayuda">Lo que pagás con débito, MODO o efectivo se descuenta de tu presupuesto. La Visa en cuotas se descuenta del margen de la tarjeta.</p>
-        <button class="btn primary grande" type="submit">Guardar gasto</button>
+        <button class="btn primary grande" type="submit" id="g-guardar">Guardar gasto</button>
+        <div class="editar-acc" id="g-editar-acc" hidden>
+          <button class="btn ghost" type="button" id="g-cancelar">Cancelar</button>
+          <button class="btn peligro" type="button" id="g-eliminar">Eliminar gasto</button>
+        </div>
       </form>
     </section>
 
