@@ -104,7 +104,8 @@
       const presupuesto = Number(c.presupuesto) || 0;
       const gastado = gastosCiclo.filter((g) => g.categoria === c.clave).reduce((s, g) => s + Number(g.monto), 0);
       const esperado = c.clave === 'super' && tope ? Math.min(presupuesto, semEmpezadas * tope) : presupuesto * frac;
-      const estado = gastado > presupuesto ? 'excedido' : (gastado > esperado + presupuesto * 0.15 ? 'atento' : 'ok');
+      // Una categoría sin presupuesto (por ejemplo, recién creada) suma al gasto del mes pero no se marca como pasada.
+      const estado = !presupuesto ? 'ok' : gastado > presupuesto ? 'excedido' : (gastado > esperado + presupuesto * 0.15 ? 'atento' : 'ok');
       return { ...c, presupuesto, gastado, esperado, restante: presupuesto - gastado, estado };
     });
     const presupuestoVar = cats.reduce((s, c) => s + c.presupuesto, 0);
@@ -159,7 +160,12 @@
       det.append(el('p', null, r.detalle || catNombre(r.categoria)), el('p', 'sec', [fechaCorta(r.fecha), catNombre(r.categoria), r.medio].filter(Boolean).join(' · ')));
     }
     li.append(det, el('span', 'mov-monto num' + (tipo === 'ingreso' ? ' ingreso' : ''), (tipo === 'ingreso' ? '+' : '') + peso(r.monto)));
-    li.append(botonBorrar(tipo === 'ingreso' ? 'ingresos' : 'gastos', r.id, det.firstChild.textContent));
+    if (tipo === 'ingreso') { li.append(botonBorrar('ingresos', r.id, det.firstChild.textContent)); return li; }
+    // Tocar un gasto lo abre para editarlo o eliminarlo.
+    li.classList.add('mov-tap');
+    const b = el('button', 'icon-btn'); b.type = 'button'; b.setAttribute('aria-label', 'Editar o eliminar ' + det.firstChild.textContent); b.append(ICON('lapiz'));
+    li.append(b);
+    li.addEventListener('click', () => editarGasto(r.id));
     return li;
   }
 
@@ -221,14 +227,15 @@
     else if (C.reintPend > 0) { msg = `Te deben ${peso(C.reintPend)} de ${(C.P.reintegro && C.P.reintegro.nombre) || 'reintegros'}. Cargalo en Cuenta cuando lo cobres.`; aviso.className = 'aviso'; }
     $('aviso-txt').textContent = msg; aviso.hidden = !msg;
 
-    $('cats').replaceChildren(...C.cats.map((c) => {
+    $('cats').replaceChildren(...C.cats.filter((c) => c.presupuesto > 0 || c.gastado > 0).map((c) => {
       const li = el('li', 'cat ' + c.estado);
       const top = el('div', 'cat-top');
       const nom = el('span', 'cat-nombre', c.nombre);
       if (c.estado !== 'ok') nom.append(el('span', 'estado ' + c.estado, textoEstado[c.estado]));
       const nums = el('span', 'cat-nums');
       const b = el('b', 'num', peso(c.gastado));
-      nums.append(b, ` de ${peso(c.presupuesto)} · ` + (c.restante >= 0 ? `quedan ${peso(c.restante)}` : `pasado por ${peso(-c.restante)}`));
+      if (!c.presupuesto) nums.append(b, ' · sin presupuesto');
+      else nums.append(b, ` de ${peso(c.presupuesto)} · ` + (c.restante >= 0 ? `quedan ${peso(c.restante)}` : `pasado por ${peso(-c.restante)}`));
       top.append(nom, nums);
       const barra = el('div', 'barra'); barra.setAttribute('role', 'img'); barra.setAttribute('aria-label', `${c.nombre}: ${Math.round(c.gastado / (c.presupuesto || 1) * 100)}% usado`);
       const fill = el('div', 'barra-fill'); fill.style.width = Math.min(100, c.gastado / (c.presupuesto || 1) * 100) + '%';
@@ -337,8 +344,89 @@
       const lab = el('label'); const inp = el('input'); inp.type = 'radio'; inp.name = 'categoria'; inp.value = c.clave;
       inp.checked = actual ? actual === c.clave : i === 0;
       lab.append(inp, el('span', null, c.nombre)); return lab;
-    }));
+    }), ...(S.plan ? [botonNuevaCat()] : []));
   }
+
+  function botonNuevaCat() {
+    const b = el('button', 'chip-nueva'); b.type = 'button'; b.id = 'g-nueva-abrir';
+    b.append(ICON('mas'), 'Nueva');
+    b.setAttribute('aria-expanded', String(!$('g-nueva-cat').hidden));
+    b.addEventListener('click', () => { $('g-nueva-cat').hidden = false; b.setAttribute('aria-expanded', 'true'); $('g-nueva-nombre').focus(); });
+    return b;
+  }
+
+  const claveDe = (nombre) => nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
+  async function crearCategoria(nombreCrudo) {
+    const nombre = String(nombreCrudo || '').trim().replace(/\s+/g, ' ');
+    if (!nombre) return { error: 'Escribí el nombre de la categoría.' };
+    const cats = S.plan.datos.categorias || [];
+    const igual = cats.find((c) => c.nombre.toLowerCase() === nombre.toLowerCase());
+    if (igual) return { clave: igual.clave, existia: true };
+    let clave = claveDe(nombre), n = 2;
+    while (cats.some((c) => c.clave === clave)) clave = claveDe(nombre) + '-' + n++;
+    const datos = { ...S.plan.datos, categorias: [...cats, { clave, nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1), presupuesto: 0 }] };
+    const r = await sb.from('planes').update({ datos }).eq('id', S.plan.id).select('id, datos, creado').single();
+    if (r.error) return { error: 'No se pudo crear. Revisá la conexión.' };
+    S.plan = r.data; guardarCache();
+    return { clave };
+  }
+  function cerrarNuevaCat() { $('g-nueva-cat').hidden = true; $('g-nueva-nombre').value = ''; const b = $('g-nueva-abrir'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  $('g-nueva-cancelar').addEventListener('click', () => { cerrarNuevaCat(); const b = $('g-nueva-abrir'); if (b) b.focus(); });
+  $('g-nueva-nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('g-nueva-ok').click(); } });
+  $('g-nueva-ok').addEventListener('click', async () => {
+    const btn = $('g-nueva-ok'); btn.disabled = true;
+    const r = await crearCategoria($('g-nueva-nombre').value);
+    btn.disabled = false;
+    if (r.error) { toast(r.error); $('g-nueva-nombre').focus(); return; }
+    cerrarNuevaCat(); planFormPintado = null; render();
+    const inp = $('g-cats').querySelector(`input[value="${r.clave}"]`); if (inp) { inp.checked = true; inp.focus(); }
+    toast(r.existia ? `${catNombre(r.clave)} ya existía: quedó elegida` : `Categoría ${catNombre(r.clave)} creada`);
+  });
+
+  // ---------- editar o eliminar un gasto ----------
+  let editando = null;
+  function editarGasto(id) {
+    const g = S.gastos.find((x) => x.id === id);
+    if (!g) return;
+    editando = id;
+    $('t-cargar').textContent = 'Editar gasto';
+    $('g-editando').hidden = false;
+    $('g-monto').value = montoTxt(g.monto);
+    $('g-fecha').value = String(g.fecha).slice(0, 10);
+    $('g-detalle').value = g.detalle || '';
+    const cat = $('g-cats').querySelector(`input[value="${g.categoria}"]`); if (cat) cat.checked = true;
+    const medio = document.querySelector(`#form-gasto input[name="medio"][value="${g.medio}"]`); if (medio) medio.checked = true;
+    $('g-guardar').textContent = 'Guardar cambios';
+    $('g-editar-acc').hidden = false;
+    desarmarEliminar();
+    mostrar('g-error', '');
+    location.hash = '#editar';
+  }
+  function salirEdicion() {
+    if (!editando) return;
+    editando = null;
+    $('t-cargar').textContent = 'Cargar un gasto';
+    $('g-editando').hidden = true;
+    $('g-monto').value = ''; $('g-detalle').value = ''; $('g-fecha').value = hoyISO();
+    $('g-guardar').textContent = 'Guardar gasto';
+    $('g-editar-acc').hidden = true;
+    desarmarEliminar();
+    mostrar('g-error', '');
+  }
+  let eliminarArmado = false, eliminarTimer;
+  function desarmarEliminar() { eliminarArmado = false; clearTimeout(eliminarTimer); const b = $('g-eliminar'); b.classList.remove('armado'); b.textContent = 'Eliminar gasto'; b.disabled = false; }
+  $('g-cancelar').addEventListener('click', () => { salirEdicion(); history.back(); });
+  $('g-eliminar').addEventListener('click', async () => {
+    const b = $('g-eliminar');
+    if (!eliminarArmado) { eliminarArmado = true; b.classList.add('armado'); b.textContent = 'Tocá de nuevo para eliminar'; eliminarTimer = setTimeout(desarmarEliminar, 4000); return; }
+    clearTimeout(eliminarTimer); b.disabled = true;
+    const id = editando;
+    const { error } = await sb.from('gastos').delete().eq('id', id);
+    if (error) { desarmarEliminar(); mostrar('g-error', 'No se pudo eliminar. Revisá la conexión y probá de nuevo.'); return; }
+    S.gastos = S.gastos.filter((x) => x.id !== id); guardarCache();
+    salirEdicion(); render(); toast('Gasto eliminado');
+    location.hash = '#hoy';
+  });
 
   let planFormPintado = null;
   function renderPlanForm() {
@@ -490,11 +578,13 @@
   function irA() {
     if (!S.user) return;
     const h = location.hash.replace('#', '');
-    const v = VISTAS.includes(h) ? h : 'hoy';
+    if (h === 'editar' && !editando) { location.replace('#cargar'); return; }
+    if (h !== 'editar') salirEdicion();
+    const v = h === 'editar' ? 'cargar' : VISTAS.includes(h) ? h : 'hoy';
     VISTAS.forEach((x) => { $('v-' + x).hidden = x !== v; });
     const tab = v === 'promos' ? 'hoy' : v;
     document.querySelectorAll('.tabs a').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    if (v === 'cargar') { if (!$('g-fecha').value) $('g-fecha').value = hoyISO(); setTimeout(() => $('g-monto').focus(), 60); }
+    if (v === 'cargar') { if (!$('g-fecha').value) $('g-fecha').value = hoyISO(); if (!editando) setTimeout(() => $('g-monto').focus(), 60); }
     if (v === 'cuenta' && !$('i-fecha').value) $('i-fecha').value = hoyISO();
     window.scrollTo(0, 0);
   }
@@ -509,16 +599,21 @@
     if (!(monto > 0)) { $('g-monto').setAttribute('aria-invalid', 'true'); mostrar('g-error', 'Escribí el monto, por ejemplo 45.000 o 45000,50.'); $('g-monto').focus(); return; }
     $('g-monto').removeAttribute('aria-invalid'); mostrar('g-error', '');
     const fd = new FormData(f);
-    const row = { plan_id: S.plan.id, fecha: fd.get('fecha') || hoyISO(), categoria: fd.get('categoria'), medio: fd.get('medio'), detalle: String(fd.get('detalle') || '').trim() || null, monto };
-    const btn = f.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Guardando…';
-    const { data, error } = await sb.from('gastos').insert(row).select('id, fecha, categoria, monto, medio, detalle, creado').single();
-    btn.disabled = false; btn.textContent = 'Guardar gasto';
+    const row = { fecha: fd.get('fecha') || hoyISO(), categoria: fd.get('categoria'), medio: fd.get('medio'), detalle: String(fd.get('detalle') || '').trim() || null, monto };
+    if (!row.categoria) { mostrar('g-error', 'Elegí una categoría.'); return; }
+    const id = editando;
+    const btn = $('g-guardar'); const textoBtn = btn.textContent; btn.disabled = true; btn.textContent = 'Guardando…';
+    const cols = 'id, fecha, categoria, monto, medio, detalle, creado';
+    const { data, error } = id ? await sb.from('gastos').update(row).eq('id', id).select(cols).single()
+      : await sb.from('gastos').insert({ ...row, plan_id: S.plan.id }).select(cols).single();
+    btn.disabled = false; btn.textContent = textoBtn;
     if (error) { mostrar('g-error', 'No se guardó. Revisá la conexión y probá de nuevo.'); return; }
-    S.gastos = [data, ...S.gastos].sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.creado).localeCompare(String(a.creado)));
+    S.gastos = [data, ...S.gastos.filter((x) => x.id !== data.id)].sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.creado).localeCompare(String(a.creado)));
     guardarCache();
+    salirEdicion();
     $('g-monto').value = ''; $('g-detalle').value = '';
     render();
-    toast(`Guardado: ${peso(monto)} en ${catNombre(row.categoria)}`);
+    toast(id ? `Cambios guardados: ${peso(monto)} en ${catNombre(row.categoria)}` : `Guardado: ${peso(monto)} en ${catNombre(row.categoria)}`);
     location.hash = '#hoy';
   });
 
