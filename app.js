@@ -51,9 +51,15 @@
   const conectado = !!(CFG.supabaseUrl && CFG.supabaseKey && window.supabase);
   const sb = conectado ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
 
-  const S = { user: null, plan: null, gastos: [], ingresos: [], pagos: [], tareas: [], promos: null };
+  const S = { user: null, plan: null, gastos: [], ingresos: [], pagos: [], tareas: [], promos: null, noraAntes: { gastos: [], ingresos: [] } };
+
+  // Plata de Nora: el alquiler de mamá entra como ingreso "Nora" y lo que se paga para ella va en la categoría "nora".
+  // Es un presupuesto aparte: no suma a tus ingresos ni descuenta de tu presupuesto del mes, y el saldo pasa de un ciclo al otro.
+  const NORA = { clave: 'nora', concepto: 'Nora' };
+  const esNora = (g) => g.categoria === NORA.clave;
+  const esIngresoNora = (r) => r.concepto === NORA.concepto;
   const cacheKey = () => 'mg-cache-' + (S.user ? S.user.id : 'x');
-  function guardarCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos, tareas: S.tareas })); } catch { /* sin almacenamiento */ } }
+  function guardarCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos, tareas: S.tareas, noraAntes: S.noraAntes })); } catch { /* sin almacenamiento */ } }
   function leerCache() { try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); if (c) Object.assign(S, c); } catch { /* nada */ } }
 
   async function cargarTodo() {
@@ -71,6 +77,14 @@
         for (const r of [g, i, p]) if (r.error) throw r.error;
         S.gastos = g.data; S.ingresos = i.data; S.pagos = p.data;
       } else { S.gastos = []; S.ingresos = []; S.pagos = []; }
+      // Lo de Nora de ciclos anteriores, para que el saldo siga de un mes al otro.
+      const otroPlan = (q) => (S.plan ? q.neq('plan_id', S.plan.id) : q);
+      const [ng, ni] = await Promise.all([
+        otroPlan(sb.from('gastos').select('id, fecha, categoria, monto, medio, detalle, creado').eq('categoria', NORA.clave)),
+        otroPlan(sb.from('ingresos').select('id, fecha, concepto, monto, creado').eq('concepto', NORA.concepto)),
+      ]);
+      for (const r of [ng, ni]) if (r.error) throw r.error;
+      S.noraAntes = { gastos: ng.data, ingresos: ni.data };
       const t = await sb.from('tareas').select('mes, clave, hecho_el').eq('mes', mesActual());
       if (t.error) throw t.error;
       S.tareas = t.data;
@@ -96,11 +110,11 @@
     const semEmpezadas = dias > 0 ? semanaDe(hoy) + 1 : 0;
     const enCiclo = S.gastos.filter((g) => g.fecha >= P.inicio);
     const esVisa = (g) => g.medio === 'Visa';
-    const gastosCiclo = enCiclo.filter((g) => !esVisa(g)); // el presupuesto del mes se paga con débito, MODO o efectivo
+    const gastosCiclo = enCiclo.filter((g) => !esVisa(g) && !esNora(g)); // el presupuesto del mes se paga con débito, MODO o efectivo; lo de Nora va aparte
     const visaGastado = enCiclo.filter(esVisa).reduce((s, g) => s + Number(g.monto), 0);
     const tope = Number(P.topeSuperSemana) || 0;
 
-    const cats = (P.categorias || []).map((c) => {
+    const cats = (P.categorias || []).filter((c) => c.clave !== NORA.clave).map((c) => {
       const presupuesto = Number(c.presupuesto) || 0;
       const gastado = gastosCiclo.filter((g) => g.categoria === c.clave).reduce((s, g) => s + Number(g.monto), 0);
       const esperado = c.clave === 'super' && tope ? Math.min(presupuesto, semEmpezadas * tope) : presupuesto * frac;
@@ -141,7 +155,17 @@
 
     return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, visaGastado, margenVisa, disponible, porDia: disponible / diasRest, cuotaHoy, gastadoHoy, restaHoy, porDiaManana: diasRest > 1 ? Math.max(0, disponible) / (diasRest - 1) : 0, proyeccion, semanas, tope,
       sueldo, sueldoCargado, sac, reintCobrado, reintEsperado, reintPend: Math.max(0, reintEsperado - reintCobrado), otros, fijos, fijosTotal, fijosPend,
-      libre: sueldo + sac + reintCobrado + otros - fijosTotal };
+      libre: sueldo + sac + reintCobrado + otros - fijosTotal, nora: calcularNora() };
+  }
+
+  function calcularNora() {
+    const ingresos = S.ingresos.filter(esIngresoNora).concat(S.noraAntes.ingresos);
+    const gastos = S.gastos.filter(esNora).concat(S.noraAntes.gastos);
+    const entro = ingresos.reduce((s, r) => s + Number(r.monto), 0);
+    const gastado = gastos.reduce((s, g) => s + Number(g.monto), 0);
+    const movs = [...ingresos.map((r) => ({ r, tipo: 'ingreso' })), ...gastos.map((r) => ({ r, tipo: 'gasto' }))]
+      .sort((a, b) => b.r.fecha.localeCompare(a.r.fecha) || String(b.r.creado).localeCompare(String(a.r.creado)));
+    return { entro, gastado, saldo: entro - gastado, movs, hay: movs.length > 0 };
   }
 
   // ---------- render ----------
@@ -154,7 +178,7 @@
     li.append(el('span', 'mov-ico', ini));
     const det = el('div', 'mov-det');
     if (tipo === 'ingreso') {
-      const nombre = r.concepto === 'SAC' ? 'Aguinaldo (SAC)' : r.concepto === 'Reintegro' ? ((S.plan && S.plan.datos.reintegro && S.plan.datos.reintegro.nombre) || 'Reintegro') : r.concepto;
+      const nombre = r.concepto === 'SAC' ? 'Aguinaldo (SAC)' : esIngresoNora(r) ? 'Alquiler de Nora' : r.concepto === 'Reintegro' ? ((S.plan && S.plan.datos.reintegro && S.plan.datos.reintegro.nombre) || 'Reintegro') : r.concepto;
       det.append(el('p', null, nombre), el('p', 'sec', fechaCorta(r.fecha)));
     } else {
       det.append(el('p', null, r.detalle || catNombre(r.categoria)), el('p', 'sec', [fechaCorta(r.fecha), catNombre(r.categoria), r.medio].filter(Boolean).join(' · ')));
@@ -177,7 +201,7 @@
       clearTimeout(t); b.disabled = true;
       const { error } = await sb.from(tabla).delete().eq('id', id);
       if (error) { toast('No se pudo borrar. Revisá la conexión.'); b.disabled = false; return; }
-      S[tabla] = S[tabla].filter((x) => x.id !== id); guardarCache(); render(); toast('Borrado');
+      S[tabla] = S[tabla].filter((x) => x.id !== id); S.noraAntes[tabla] = S.noraAntes[tabla].filter((x) => x.id !== id); guardarCache(); render(); toast('Borrado');
     });
     return b;
   }
@@ -192,7 +216,7 @@
     renderCategoriasForm();
     renderTareas();
     renderPromos();
-    if (!tienePlan) { ['ultimos', 'todos', 'ingresos', 'fijos'].forEach((id) => $(id).replaceChildren()); return; }
+    if (!tienePlan) { ['ultimos', 'todos', 'ingresos', 'fijos', 'nora-lineas', 'nora-movs'].forEach((id) => $(id).replaceChildren()); return; }
 
     // Hoy
     $('disponible').textContent = peso(C.disponible);
@@ -215,7 +239,14 @@
     const mvMonto = el('span', 'num ' + (C.margenVisa < 0 ? 'neg' : ''), peso(C.margenVisa));
     const mvTxt = el('span'); mvTxt.append('Margen en la Visa ', el('span', 'sec', '(solo cuotas)'));
     mv.append(mvTxt, mvMonto);
-    $('tarjeta-mini').replaceChildren(mv);
+    const lineasMini = [mv];
+    if (C.nora.hay) {
+      const nv = el('a', 'linea linea-link'); nv.href = '#cuenta';
+      const nvTxt = el('span'); nvTxt.append('Plata de Nora ', el('span', 'sec', '(aparte)'));
+      nv.append(nvTxt, el('span', 'num ' + (C.nora.saldo < 0 ? 'neg' : ''), peso(C.nora.saldo)));
+      lineasMini.push(nv);
+    }
+    $('tarjeta-mini').replaceChildren(...lineasMini);
 
     const malas = C.cats.filter((c) => c.estado !== 'ok');
     const aviso = $('aviso');
@@ -295,7 +326,15 @@
       libre,
     );
     $('fijos').replaceChildren(...(C.fijos.length ? C.fijos.map(filaFijo) : [el('li', 'vacio', 'No hay pagos fijos en el plan.')]));
-    $('ingresos').replaceChildren(...(S.ingresos.length ? S.ingresos.map((r) => filaMov(r, 'ingreso')) : [el('li', 'vacio', 'Cuando cobres el sueldo o el aguinaldo, cargalo acá.')]));
+    const propios = S.ingresos.filter((r) => !esIngresoNora(r));
+    $('ingresos').replaceChildren(...(propios.length ? propios.map((r) => filaMov(r, 'ingreso')) : [el('li', 'vacio', 'Cuando cobres el sueldo o el aguinaldo, cargalo acá.')]));
+
+    // Plata de Nora
+    const N = C.nora;
+    const saldo = l('Disponible para Nora', peso(N.saldo), 'total');
+    saldo.lastChild.classList.add(N.saldo < 0 ? 'neg' : 'pos');
+    $('nora-lineas').replaceChildren(l('Entró (alquiler)', peso(N.entro)), l('Gastado en cosas de Nora', '−' + peso(N.gastado)), saldo);
+    $('nora-movs').replaceChildren(...(N.hay ? N.movs.map((m) => filaMov(m.r, m.tipo)) : [el('li', 'vacio', 'Cargá el alquiler como ingreso "Alquiler de Nora" y sus compras con la categoría Nora.')]));
   }
 
   function filaFijo(f) {
@@ -627,7 +666,7 @@
     const row = { plan_id: S.plan.id, concepto: fd.get('concepto'), monto, fecha: $('i-fecha').value || hoyISO() };
     const { data, error } = await sb.from('ingresos').insert(row).select('id, fecha, concepto, monto, creado').single();
     if (error) { mostrar('i-error', 'No se guardó. Revisá la conexión y probá de nuevo.'); return; }
-    S.ingresos = [data, ...S.ingresos]; guardarCache(); $('i-monto').value = ''; render(); toast(`Ingreso guardado: ${peso(monto)}`);
+    S.ingresos = [data, ...S.ingresos]; guardarCache(); $('i-monto').value = ''; render(); toast(esIngresoNora(data) ? `Guardado aparte, en la plata de Nora: ${peso(monto)}` : `Ingreso guardado: ${peso(monto)}`);
   });
 
   function leerPlanForm() {
@@ -693,6 +732,8 @@
       if (!r.error) cargados = r.data || [];
     }
     b.disabled = false;
+    // Lo de Nora del ciclo que se cierra pasa al historial para que el saldo siga.
+    S.noraAntes = { gastos: S.noraAntes.gastos.concat(S.gastos.filter(esNora)), ingresos: S.noraAntes.ingresos.concat(S.ingresos.filter(esIngresoNora)) };
     cerrarBanner(); S.plan = data; S.gastos = cargados; S.ingresos = []; S.pagos = []; guardarCache(); planFormPintado = null; render(); toast('Plan cargado');
   });
 
