@@ -43,3 +43,7 @@ El mes se paga con débito, MODO o efectivo y se descuenta de las categorías. L
 ## Tareas del mes
 
 La tabla `tareas` guarda tildes por mes sin montos (por ejemplo, pagos que se hacen con plata de otra persona). La lista sale de `tareasMama` en el plan o, si no está, de la que trae la app.
+
+## Plata de Nora
+
+El alquiler de Nora se carga como ingreso con concepto `Nora` y lo que se paga para ella con la categoría `nora`. Es un presupuesto aparte: no suma a los ingresos propios, no cuenta en el presupuesto del mes ni en el cupo diario, y el saldo se arrastra entre ciclos (se suman los movimientos de todos los planes). Se ve en Cuenta y en una línea de Hoy. Si se paga con Visa, igual cuenta en el margen de la tarjeta.

@@ -297,3 +297,4 @@ input:focus-visible, textarea:focus-visible, .btn:focus-visible, .tabs a:focus-v
 .tarea-txt .sec { color: var(--ink-2); font-size: .8125rem; }
 .tarea.hecha .tarea-txt > span:first-child { color: var(--ink-2); }
 .tarea { list-style: none; }
+a.linea-link { color: inherit; text-decoration: none; }
