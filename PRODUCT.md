@@ -12,7 +12,7 @@ Static HTML, CSS and vanilla JavaScript as an installable PWA (manifest + servic
 
 ## Users
 
-One person who runs the household budget for himself and his kids, in Argentina. He checks it on his phone in the supermarket aisle, at checkout or right after paying, and at night when reviewing the month. Spanish (rioplatense) only.
+Several people, each with their own account and their own budget; the first is the owner, who runs the household budget for himself and his kids, in Argentina. Owner-only features (a relative's separate money, monthly relative payments) are hidden for other users. He checks it on his phone in the supermarket aisle, at checkout or right after paying, and at night when reviewing the month. Spanish (rioplatense) only.
 
 ## Product Purpose
 

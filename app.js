@@ -49,7 +49,7 @@
   try { guardada = JSON.parse(localStorage.getItem('mg-conexion') || '{}'); } catch { /* nada */ }
   const CFG = (window.GASTOS_CONFIG && window.GASTOS_CONFIG.supabaseUrl) ? window.GASTOS_CONFIG : guardada;
   const conectado = !!(CFG.supabaseUrl && CFG.supabaseKey && window.supabase);
-  const sb = conectado ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
+  const sb = conectado ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, experimental: { passkey: true } } }) : null;
 
   const S = { user: null, plan: null, gastos: [], ingresos: [], pagos: [], tareas: [], promos: null, noraAntes: { gastos: [], ingresos: [] } };
 
@@ -58,6 +58,13 @@
   const NORA = { clave: 'nora', concepto: 'Nora' };
   const esNora = (g) => g.categoria === NORA.clave;
   const esIngresoNora = (r) => r.concepto === NORA.concepto;
+  const RESUMEN = 'Resumen';
+  const esResumen = (g) => g.medio === RESUMEN;
+  // Cada usuario ve solo lo suyo. Lo de Nora y los pagos de mamá son de Juan: aparecen si el plan los pide
+  // (nora: true, tareasMama: [...]) o si ya hay movimientos de Nora. Un usuario nuevo no los ve.
+  const usaNora = () => !!(S.plan && S.plan.datos.nora) || S.noraAntes.gastos.length > 0 || S.noraAntes.ingresos.length > 0
+    || S.ingresos.some(esIngresoNora) || S.gastos.some(esNora);
+  const tareasDelPlan = () => (S.plan && Array.isArray(S.plan.datos.tareasMama) ? S.plan.datos.tareasMama : []);
   const cacheKey = () => 'mg-cache-' + (S.user ? S.user.id : 'x');
   function guardarCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ plan: S.plan, gastos: S.gastos, ingresos: S.ingresos, pagos: S.pagos, tareas: S.tareas, noraAntes: S.noraAntes })); } catch { /* sin almacenamiento */ } }
   function leerCache() { try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); if (c) Object.assign(S, c); } catch { /* nada */ } }
@@ -110,7 +117,8 @@
     const semEmpezadas = dias > 0 ? semanaDe(hoy) + 1 : 0;
     const enCiclo = S.gastos.filter((g) => g.fecha >= P.inicio);
     const esVisa = (g) => g.medio === 'Visa';
-    const gastosCiclo = enCiclo.filter((g) => !esVisa(g) && !esNora(g)); // el presupuesto del mes se paga con débito, MODO o efectivo; lo de Nora va aparte
+    // Lo importado del PDF del resumen es para mirar en qué se fue la tarjeta: no cuenta en el presupuesto ni en el margen.
+    const gastosCiclo = enCiclo.filter((g) => !esVisa(g) && !esNora(g) && !esResumen(g)); // el presupuesto del mes se paga con débito, MODO o efectivo; lo de Nora va aparte
     const visaGastado = enCiclo.filter(esVisa).reduce((s, g) => s + Number(g.monto), 0);
     const tope = Number(P.topeSuperSemana) || 0;
 
@@ -147,14 +155,17 @@
     const sueldo = sueldoCargado > 0 ? sueldoCargado : (Number(P.sueldoEsperado) || 0);
     const sac = suma(S.ingresos.filter((r) => r.concepto === 'SAC'));
     const reintCobrado = suma(S.ingresos.filter((r) => r.concepto === 'Reintegro'));
-    const otros = suma(S.ingresos.filter((r) => r.concepto === 'Otro'));
+    // Todo lo que no es sueldo, aguinaldo, reintegro ni Nora: "Otro" y los ingresos que creó cada usuario.
+    const otrosRows = S.ingresos.filter((r) => !['Sueldo', 'SAC', 'Reintegro'].includes(r.concepto) && !esIngresoNora(r));
+    const otros = suma(otrosRows);
+    const otrosPorConcepto = [...new Set(otrosRows.map((r) => r.concepto))].map((c) => ({ concepto: c, monto: suma(otrosRows.filter((r) => r.concepto === c)) }));
     const reintEsperado = Number(P.reintegro && P.reintegro.monto) || 0;
     const fijos = (P.fijos || []).map((f) => { const pago = S.pagos.find((x) => x.clave === f.clave); return { ...f, previsto: Number(f.monto) || 0, pago, monto: pago ? Number(pago.monto) : Number(f.monto) || 0 }; });
     const fijosTotal = fijos.reduce((s, f) => s + f.monto, 0);
     const fijosPend = fijos.filter((f) => !f.pago).reduce((s, f) => s + f.monto, 0);
 
     return { P, totalDias, dias, diasRest, cats, presupuestoVar, gastadoVar, comprometido, visaGastado, margenVisa, disponible, porDia: disponible / diasRest, cuotaHoy, gastadoHoy, restaHoy, porDiaManana: diasRest > 1 ? Math.max(0, disponible) / (diasRest - 1) : 0, proyeccion, semanas, tope,
-      sueldo, sueldoCargado, sac, reintCobrado, reintEsperado, reintPend: Math.max(0, reintEsperado - reintCobrado), otros, fijos, fijosTotal, fijosPend,
+      sueldo, sueldoCargado, sac, reintCobrado, reintEsperado, reintPend: Math.max(0, reintEsperado - reintCobrado), otros, otrosPorConcepto, fijos, fijosTotal, fijosPend,
       libre: sueldo + sac + reintCobrado + otros - fijosTotal, nora: calcularNora() };
   }
 
@@ -215,6 +226,7 @@
     renderPlanForm();
     renderCategoriasForm();
     renderTareas();
+    renderExtras();
     renderPromos();
     if (!tienePlan) { ['ultimos', 'todos', 'ingresos', 'fijos', 'nora-lineas', 'nora-movs'].forEach((id) => $(id).replaceChildren()); return; }
 
@@ -240,7 +252,7 @@
     const mvTxt = el('span'); mvTxt.append('Margen en la Visa ', el('span', 'sec', '(solo cuotas)'));
     mv.append(mvTxt, mvMonto);
     const lineasMini = [mv];
-    if (C.nora.hay) {
+    if (C.nora.hay && usaNora()) {
       const nv = el('a', 'linea linea-link'); nv.href = '#cuenta';
       const nvTxt = el('span'); nvTxt.append('Plata de Nora ', el('span', 'sec', '(aparte)'));
       nv.append(nvTxt, el('span', 'num ' + (C.nora.saldo < 0 ? 'neg' : ''), peso(C.nora.saldo)));
@@ -310,6 +322,7 @@
       linea('Compras nuevas en cuotas', '−' + peso(C.visaGastado)),
       margen,
     );
+    renderResumenCats();
     $('movs-count').textContent = S.gastos.length ? `${S.gastos.length} en total` : '';
     $('todos').replaceChildren(...(S.gastos.length ? S.gastos.map((g) => filaMov(g, 'gasto')) : [el('li', 'vacio', 'Sin gastos cargados en este ciclo.')]));
 
@@ -321,7 +334,7 @@
       l(C.sueldoCargado > 0 ? 'Sueldo cobrado' : 'Sueldo esperado', peso(C.sueldo)),
       l('Aguinaldo (SAC)', C.sac ? peso(C.sac) : 'sin cargar'),
       ...(C.reintEsperado ? [l(`${(C.P.reintegro && C.P.reintegro.nombre) || 'Reintegro'} cobrado`, `${peso(C.reintCobrado)} de ${peso(C.reintEsperado)}`)] : []),
-      ...(C.otros ? [l('Otros ingresos', peso(C.otros))] : []),
+      ...C.otrosPorConcepto.map((o) => l(o.concepto === 'Otro' ? 'Otros ingresos' : o.concepto, peso(o.monto))),
       l('Pagos fijos', '−' + peso(C.fijosTotal)),
       libre,
     );
@@ -478,19 +491,45 @@
     $('p-inicio').value = D.inicio || ''; $('p-cierre').value = D.cierre || ''; $('p-vence').value = D.vence || '';
     $('p-resguardo').value = montoTxt(D.resguardo); $('p-yaentro').value = montoTxt(D.yaEntro); $('p-cuotas').value = montoTxt(D.cuotas); $('p-servtarj').value = montoTxt(D.serviciosTarjeta); $('p-super').value = montoTxt(D.topeSuperSemana);
     $('p-sueldo').value = montoTxt(D.sueldoEsperado); $('p-reint').value = montoTxt(D.reintegro && D.reintegro.monto);
-    const campos = (lista, pref) => lista.map((c) => { const lab = el('label'); lab.htmlFor = pref + c.clave; const inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = pref + c.clave; inp.dataset.clave = c.clave; inp.dataset.nombre = c.nombre; if (c.nota) inp.dataset.nota = c.nota; inp.value = montoTxt(c.presupuesto ?? c.monto); lab.append(el('span', 'campo-label', c.nombre), inp); return lab; });
-    $('p-cats').replaceChildren(...campos(D.categorias || [], 'pc-'));
-    $('p-fijos').replaceChildren(...campos(D.fijos || [], 'pf-'));
+    $('p-cats').replaceChildren(...(D.categorias || []).map((c) => campoPlan(c, 'pc-')));
+    $('p-fijos').replaceChildren(...(D.fijos || []).map((c) => campoPlan(c, 'pf-')));
   }
+  function campoPlan(c, pref) {
+    const lab = el('label', 'campo-quitar'); lab.htmlFor = pref + c.clave;
+    const inp = el('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.id = pref + c.clave; inp.dataset.clave = c.clave; inp.dataset.nombre = c.nombre; if (c.nota) inp.dataset.nota = c.nota; inp.value = montoTxt(c.presupuesto ?? c.monto);
+    const x = el('button', 'icon-btn'); x.type = 'button'; x.setAttribute('aria-label', 'Quitar ' + c.nombre); x.append(ICON('x'));
+    x.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (pref === 'pc-' && S.gastos.some((g) => g.categoria === c.clave && !esResumen(g))) { toast(`${c.nombre} tiene gastos en este ciclo: no se puede quitar.`); return; }
+      lab.remove(); toast(`${c.nombre} se quita al tocar Guardar plan`);
+    });
+    lab.append(el('span', 'campo-label', c.nombre), inp, x);
+    return lab;
+  }
+  function agregarCampo(inputId, contId, pref, tipo) {
+    const nombre = $(inputId).value.trim().replace(/\s+/g, ' ');
+    if (!nombre) { $(inputId).focus(); return; }
+    const existentes = [...$(contId).querySelectorAll('input')];
+    if (existentes.some((i) => i.dataset.nombre.toLowerCase() === nombre.toLowerCase())) { toast(`${nombre} ya está`); return; }
+    let clave = claveDe(nombre), n = 2;
+    while (existentes.some((i) => i.dataset.clave === clave)) clave = claveDe(nombre) + '-' + n++;
+    const c = { clave, nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1) };
+    c[tipo] = 0;
+    const lab = campoPlan(c, pref);
+    $(contId).append(lab); $(inputId).value = ''; lab.querySelector('input').focus();
+  }
+  $('p-cat-agregar').addEventListener('click', () => agregarCampo('p-cat-nueva', 'p-cats', 'pc-', 'presupuesto'));
+  $('p-fijo-agregar').addEventListener('click', () => agregarCampo('p-fijo-nuevo', 'p-fijos', 'pf-', 'monto'));
+  $('p-cat-nueva').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('p-cat-agregar').click(); } });
+  $('p-fijo-nuevo').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('p-fijo-agregar').click(); } });
 
   // ---------- pagos de mamá (solo un tilde por mes, sin montos) ----------
-  const TAREAS = [{ clave: 'mama-residencia', nombre: 'Residencia' }, { clave: 'mama-osde', nombre: 'OSDE' }];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const mesActual = () => hoyISO().slice(0, 7);
   function renderTareas() {
     const mes = mesActual();
     $('t-mama').textContent = `Pagos de mamá · ${MESES[Number(mes.slice(5)) - 1]}`;
-    const lista = (S.plan && S.plan.datos.tareasMama) || TAREAS;
+    const lista = tareasDelPlan();
     $('tareas').replaceChildren(...lista.map((t) => {
       const hecha = S.tareas.find((x) => x.mes === mes && x.clave === t.clave);
       const li = el('li', 'tarea' + (hecha ? ' hecha' : ''));
@@ -511,6 +550,45 @@
       return li;
     }));
   }
+
+  // Muestra u oculta lo que es solo de algunos usuarios (Nora, pagos de mamá).
+  function renderExtras() {
+    const nora = usaNora();
+    $('s-nora').hidden = !nora;
+    $('s-tareas').hidden = tareasDelPlan().length === 0;
+    renderConceptos(nora);
+  }
+
+  // Conceptos de ingreso: los fijos más los que crea cada usuario (se guardan en el plan, conceptosIngreso).
+  function renderConceptos(nora) {
+    const cont = $('i-conceptos');
+    const actual = (cont.querySelector('input:checked') || {}).value || 'Sueldo';
+    const propios = (S.plan && Array.isArray(S.plan.datos.conceptosIngreso)) ? S.plan.datos.conceptosIngreso : [];
+    const lista = [['Sueldo', 'Sueldo'], ['SAC', 'Aguinaldo'], ['Reintegro', 'Reintegro'], ...(nora ? [['Nora', 'Alquiler de Nora']] : []), ...propios.map((c) => [c, c]), ['Otro', 'Otro']];
+    const valor = lista.some(([v]) => v === actual) ? actual : 'Sueldo';
+    const legend = cont.querySelector('legend');
+    cont.replaceChildren(legend, ...lista.map(([v, t]) => { const lab = el('label'); const inp = el('input'); inp.type = 'radio'; inp.name = 'concepto'; inp.value = v; inp.checked = v === valor; lab.append(inp, el('span', null, t)); return lab; }),
+      ...(S.plan ? [(() => { const b = el('button', 'chip-nueva'); b.type = 'button'; b.append(ICON('mas'), 'Nuevo'); b.setAttribute('aria-expanded', String(!$('i-nuevo').hidden)); b.addEventListener('click', () => { $('i-nuevo').hidden = false; $('i-nuevo-nombre').focus(); }); return b; })()] : []));
+  }
+  $('i-nuevo-cancelar').addEventListener('click', () => { $('i-nuevo').hidden = true; $('i-nuevo-nombre').value = ''; });
+  $('i-nuevo-nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('i-nuevo-ok').click(); } });
+  $('i-nuevo-ok').addEventListener('click', async () => {
+    const crudo = $('i-nuevo-nombre').value.trim().replace(/\s+/g, ' ');
+    if (!crudo) { $('i-nuevo-nombre').focus(); return; }
+    const nombre = crudo.charAt(0).toUpperCase() + crudo.slice(1);
+    const reservados = ['sueldo', 'sac', 'aguinaldo', 'reintegro', 'otro', 'nora'];
+    const propios = Array.isArray(S.plan.datos.conceptosIngreso) ? S.plan.datos.conceptosIngreso : [];
+    if (reservados.includes(nombre.toLowerCase()) || propios.some((c) => c.toLowerCase() === nombre.toLowerCase())) { toast(`${nombre} ya está en la lista`); return; }
+    const btn = $('i-nuevo-ok'); btn.disabled = true;
+    const datos = { ...S.plan.datos, conceptosIngreso: [...propios, nombre] };
+    const r = await sb.from('planes').update({ datos }).eq('id', S.plan.id).select('id, datos, creado').single();
+    btn.disabled = false;
+    if (r.error) { toast('No se pudo crear. Revisá la conexión.'); return; }
+    S.plan = r.data; guardarCache(); $('i-nuevo').hidden = true; $('i-nuevo-nombre').value = '';
+    planFormPintado = null; render();
+    const inp = $('i-conceptos').querySelector(`input[value="${CSS.escape(nombre)}"]`); if (inp) { inp.checked = true; inp.focus(); }
+    toast(`Ingreso ${nombre} creado`);
+  });
 
   // ---------- promos ----------
   const DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -612,6 +690,162 @@
     return li;
   }
 
+  // ---------- importar el PDF del resumen de la tarjeta ----------
+  // Se lee en el teléfono con pdf.js: el PDF no sale del dispositivo. Toma las líneas que empiezan con una fecha
+  // y terminan con un monto, y deja elegir qué sumar y en qué categoría.
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/';
+  const MES3 = { ene: 1, feb: 2, mar: 3, abr: 4, may: 5, jun: 6, jul: 7, ago: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12 };
+  let importables = [];
+
+  async function lineasDelPdf(file) {
+    const pdfjs = await import(PDFJS + 'pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+    const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const lineas = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const { items } = await page.getTextContent();
+      const filas = new Map();
+      for (const it of items) {
+        if (!it.str || !it.str.trim()) continue;
+        const y = Math.round(it.transform[5] / 3); // agrupa lo que está a la misma altura
+        if (!filas.has(y)) filas.set(y, []);
+        filas.get(y).push(it);
+      }
+      [...filas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => {
+        lineas.push(its.sort((a, b) => a.transform[4] - b.transform[4]).map((i) => i.str.trim()).join(' ').replace(/\s+/g, ' '));
+      });
+    }
+    return lineas;
+  }
+
+  const anio = (y) => (y.length === 2 ? 2000 + Number(y) : Number(y));
+  function fechaDeTexto(t) {
+    let m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
+    if (m) return { iso: `${anio(m[3])}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, resto: t.slice(m[0].length) };
+    m = t.match(/^(\d{1,2})[-/ .]([A-Za-zé]{3})[a-zé]*[-/ .](\d{2,4})\b/i);
+    if (m && MES3[m[2].toLowerCase()]) return { iso: `${anio(m[3])}-${String(MES3[m[2].toLowerCase()]).padStart(2, '0')}-${m[1].padStart(2, '0')}`, resto: t.slice(m[0].length) };
+    return null;
+  }
+  const NO_COMPRA = /saldo anterior|su pago|pago en pesos|pago en d[oó]lares|pago minimo|pago m[ií]nimo|saldo actual|total consumos|total a pagar|cr[eé]dito|bonificaci[oó]n|devoluci[oó]n|reintegro/i;
+  function parsearResumen(lineas) {
+    const out = [];
+    for (const linea of lineas) {
+      const f = fechaDeTexto(linea);
+      if (!f || NO_COMPRA.test(linea)) continue; // solo las líneas que empiezan con fecha
+      if (!/^20[2-4]\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(f.iso)) continue;
+      const resto = f.resto;
+      const montos = [...resto.matchAll(/(-?)(\d{1,3}(?:\.\d{3})*,\d{2})(-?)(?=\s|$)/g)];
+      if (!montos.length) continue;
+      const m = montos[0];
+      if (m[1] || m[3]) continue; // negativo: pago o devolución
+      const monto = parseMonto(m[2]);
+      if (!(monto > 0)) continue;
+      let det = resto.slice(0, m.index);
+      const cuota = det.match(/\b(?:C\.?|Cuota|CUOTA)\s?(\d{1,2})\/(\d{1,2})\b/);
+      det = det.replace(/\b(?:C\.?|Cuota|CUOTA)\s?\d{1,2}\/\d{1,2}\b/, '').replace(/\b\d{5,}\b/g, '').replace(/^[\s*]*(?:K\s+)?[\s*]*/, '').replace(/\s+/g, ' ').trim();
+      if (!det || det.length < 2) continue;
+      out.push({ fecha: f.iso, detalle: (det + (cuota ? ` (cuota ${Number(cuota[1])}/${Number(cuota[2])})` : '')).slice(0, 60), monto });
+    }
+    return out;
+  }
+  const PISTAS = [
+    ['super', /changomas|chango mas|vea\b|carrefour|coto|jumbo|\bdia\b|disco|makro|vital|maxiconsumo|yaguar|atomo|mayorista|super|frioteka|benedetti|granja/i],
+    ['nafta', /ypf|shell|axion|puma|masetto|combustible|gnc|estacion/i],
+    ['delivery', /pedidos ?ya|rappi|mc ?donald|burger|delivery/i],
+  ];
+  function adivinarCategoria(det) {
+    const cats = (S.plan && S.plan.datos.categorias) || [];
+    for (const [clave, re] of PISTAS) if (re.test(det) && cats.some((c) => c.clave === clave)) return clave;
+    return (cats.find((c) => c.clave === 'varios') || cats[0] || {}).clave;
+  }
+  const yaImportado = (r) => S.gastos.some((g) => esResumen(g) && g.fecha === r.fecha && Number(g.monto) === r.monto && (g.detalle || '') === r.detalle);
+
+  $('r-pdf').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!S.plan) { mostrar('r-estado', 'Primero cargá el plan del mes en Ajustes.'); return; }
+    mostrar('r-estado', 'Leyendo el resumen…');
+    try {
+      importables = parsearResumen(await lineasDelPdf(file)).map((r) => ({ ...r, categoria: adivinarCategoria(r.detalle), repetida: yaImportado(r) }));
+    } catch (err) {
+      console.warn(err);
+      mostrar('r-estado', 'No se pudo leer el PDF. Probá con el resumen electrónico original que baja del banco (no una foto ni un escaneo).');
+      return;
+    }
+    if (!importables.length) { mostrar('r-estado', 'No encontré compras en ese PDF. Si es el resumen del banco, pasámelo y ajusto la lectura para ese formato.'); return; }
+    mostrar('r-estado', '');
+    pintarPreview();
+  });
+  function pintarPreview() {
+    const cats = (S.plan && S.plan.datos.categorias) || [];
+    $('r-titulo').textContent = `${importables.length} compras encontradas`;
+    $('r-lista').replaceChildren(...importables.map((r, i) => {
+      const li = el('li', 'importar-fila' + (r.repetida ? ' repetida' : ''));
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = !r.repetida; cb.id = 'r-' + i; cb.setAttribute('aria-label', `Importar ${r.detalle}`);
+      r.elegida = cb.checked;
+      cb.addEventListener('change', () => { r.elegida = cb.checked; totalPreview(); });
+      const det = el('label', 'mov-det'); det.htmlFor = cb.id;
+      det.append(el('p', null, r.detalle), el('p', 'sec', fechaCorta(r.fecha) + (r.repetida ? ' · ya importado' : '')));
+      const sel = el('select'); sel.setAttribute('aria-label', 'Categoría de ' + r.detalle);
+      cats.forEach((c) => { const o = el('option', null, c.nombre); o.value = c.clave; o.selected = c.clave === r.categoria; sel.append(o); });
+      sel.addEventListener('change', () => { r.categoria = sel.value; });
+      li.append(cb, det, el('span', 'num', peso(r.monto)), sel);
+      return li;
+    }));
+    totalPreview();
+    $('r-preview').hidden = false;
+    $('r-preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function totalPreview() {
+    const el2 = importables.filter((r) => r.elegida);
+    $('r-total').textContent = `${el2.length} elegidas · ${peso(el2.reduce((s, r) => s + r.monto, 0))}`;
+  }
+  $('r-cancelar').addEventListener('click', () => { importables = []; $('r-preview').hidden = true; });
+  $('r-importar').addEventListener('click', async () => {
+    const rows = importables.filter((r) => r.elegida).map((r) => ({ plan_id: S.plan.id, fecha: r.fecha, categoria: r.categoria, monto: r.monto, medio: RESUMEN, detalle: r.detalle }));
+    if (!rows.length) { toast('No elegiste ninguna compra.'); return; }
+    const b = $('r-importar'); b.disabled = true;
+    const { data, error } = await sb.from('gastos').insert(rows).select('id, fecha, categoria, monto, medio, detalle, creado');
+    b.disabled = false;
+    if (error) { toast('No se pudo importar. Revisá la conexión.'); return; }
+    S.gastos = [...data, ...S.gastos].sort((a, b2) => b2.fecha.localeCompare(a.fecha) || String(b2.creado).localeCompare(String(a.creado)));
+    guardarCache(); importables = []; $('r-preview').hidden = true; render();
+    toast(`Importadas ${data.length} compras del resumen`);
+  });
+  function renderResumenCats() {
+    const rows = S.gastos.filter(esResumen);
+    const box = $('resumen-cats');
+    box.hidden = !rows.length;
+    if (!rows.length) { box.replaceChildren(); return; }
+    const porCat = new Map();
+    rows.forEach((g) => porCat.set(g.categoria, (porCat.get(g.categoria) || 0) + Number(g.monto)));
+    const linea = (a, b, cls) => { const d = el('div', 'linea' + (cls ? ' ' + cls : '')); d.append(el('span', null, a), el('span', 'num', b)); return d; };
+    box.replaceChildren(...[...porCat.entries()].sort((a, b) => b[1] - a[1]).map(([c, m]) => linea(catNombre(c), peso(m))),
+      linea('Total importado', peso(rows.reduce((s, g) => s + Number(g.monto), 0)), 'total'));
+  }
+
+  // ---------- Face ID / huella (passkeys de Supabase) ----------
+  const hayPasskeys = () => !!(window.PublicKeyCredential && sb && sb.auth.signInWithPasskey);
+  if (hayPasskeys()) { $('l-passkey').hidden = false; $('b-passkey').hidden = false; }
+  const errorPasskey = (m) => (/not ?allowed|cancel|abort/i.test(m) ? 'Se canceló.' : /disabled|not enabled|passkey.*(off|enabled)/i.test(m) ? 'Face ID todavía no está habilitado en la cuenta de la app.' : 'No se pudo: ' + m);
+  $('l-passkey').addEventListener('click', async () => {
+    mostrar('l-error', '');
+    const b = $('l-passkey'); b.disabled = true;
+    const { error } = await sb.auth.signInWithPasskey();
+    b.disabled = false;
+    if (error) mostrar('l-error', errorPasskey(error.message || '') + ' Si es la primera vez, entrá con mail y contraseña y activalo en Ajustes.');
+  });
+  $('b-passkey').addEventListener('click', async () => {
+    const b = $('b-passkey'); b.disabled = true;
+    const { error } = await sb.auth.registerPasskey();
+    b.disabled = false;
+    if (error) { mostrar('pk-msg', errorPasskey(error.message || '')); return; }
+    try { localStorage.setItem('mg-passkey', '1'); } catch { /* nada */ }
+    mostrar('pk-msg', 'Listo. La próxima vez tocá "Entrar con Face ID o huella".');
+  });
+
   // ---------- navegación ----------
   const VISTAS = ['hoy', 'mes', 'cargar', 'cuenta', 'ajustes', 'promos'];
   function irA() {
@@ -641,6 +875,8 @@
     const row = { fecha: fd.get('fecha') || hoyISO(), categoria: fd.get('categoria'), medio: fd.get('medio'), detalle: String(fd.get('detalle') || '').trim() || null, monto };
     if (!row.categoria) { mostrar('g-error', 'Elegí una categoría.'); return; }
     const id = editando;
+    const orig = id && S.gastos.find((x) => x.id === id);
+    if (orig && esResumen(orig)) row.medio = RESUMEN; // lo importado del resumen sigue fuera del presupuesto
     const btn = $('g-guardar'); const textoBtn = btn.textContent; btn.disabled = true; btn.textContent = 'Guardando…';
     const cols = 'id, fecha, categoria, monto, medio, detalle, creado';
     const { data, error } = id ? await sb.from('gastos').update(row).eq('id', id).select(cols).single()
@@ -723,6 +959,11 @@
     const b = $('plan-aceptar'); b.disabled = true;
     if (S.plan) await sb.from('planes').update({ activo: false }).eq('id', S.plan.id);
     const { gastos: iniciales, ...datos } = planPendiente; // el link puede traer gastos ya hechos
+    // Lo que el usuario ya tenía prendido (Nora, pagos de mamá) sigue en el plan nuevo si el link no lo trae.
+    const anterior = (S.plan && S.plan.datos) || {};
+    if (datos.nora == null && (anterior.nora || usaNora())) datos.nora = true;
+    if (datos.tareasMama == null && Array.isArray(anterior.tareasMama)) datos.tareasMama = anterior.tareasMama;
+    if (datos.conceptosIngreso == null && Array.isArray(anterior.conceptosIngreso)) datos.conceptosIngreso = anterior.conceptosIngreso;
     const { data, error } = await sb.from('planes').insert({ datos }).select('id, datos, creado').single();
     if (error) { b.disabled = false; toast('No se pudo cargar el plan. Revisá la conexión.'); return; }
     let cargados = [];
@@ -768,7 +1009,28 @@
   }
   $('form-login').addEventListener('submit', (e) => { e.preventDefault(); entrar(false); });
   $('l-crear').addEventListener('click', () => entrar(true));
-  $('b-salir').addEventListener('click', async () => { await sb.auth.signOut(); });
+  // Al cerrar sesión se borra la copia local de esa cuenta: si otra persona entra en el mismo teléfono, no ve nada ajeno.
+  function limpiarDatos() {
+    Object.assign(S, { plan: null, gastos: [], ingresos: [], pagos: [], tareas: [], noraAntes: { gastos: [], ingresos: [] } });
+    planFormPintado = null; editando = null;
+  }
+  $('b-salir').addEventListener('click', async () => {
+    try { localStorage.removeItem(cacheKey()); } catch { /* nada */ }
+    await sb.auth.signOut();
+  });
+
+  // Invitar: el link de conexión sin plan. Cada persona crea su cuenta y ve solo lo suyo.
+  function linkInvitacion() {
+    const b64 = btoa(JSON.stringify({ u: CFG.supabaseUrl, k: CFG.supabaseKey })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return location.origin + location.pathname + '#conectar=' + b64;
+  }
+  $('b-invitar').addEventListener('click', async () => {
+    const url = linkInvitacion();
+    const texto = 'Te paso la app Mis gastos. Abrí el link, tocá "crear mi cuenta" con tu mail y armá tu plan en Ajustes. Lo que cargues lo ves solo vos.';
+    if (navigator.share) { try { await navigator.share({ title: 'Mis gastos', text: texto, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(texto + '\n' + url); mostrar('inv-msg', 'Link copiado. Mandáselo por WhatsApp o mail.'); }
+    catch { mostrar('inv-msg', url); }
+  });
 
   function aplicarSesion(session) {
     const user = session ? session.user : null;
@@ -776,9 +1038,9 @@
     S.user = user;
     document.body.classList.toggle('sin-sesion', !user);
     $('v-login').hidden = !!user;
-    if (!user) { VISTAS.forEach((x) => { $('v-' + x).hidden = true; }); setSync('offline', 'Sin sesión'); $('ciclo').textContent = ''; return; }
+    if (!user) { limpiarDatos(); VISTAS.forEach((x) => { $('v-' + x).hidden = true; }); setSync('offline', 'Sin sesión'); $('ciclo').textContent = ''; return; }
     $('s-email').textContent = 'Entraste como ' + user.email;
-    if (cambio) { leerCache(); render(); irA(); ofrecerPlan(); cargarTodo(); }
+    if (cambio) { limpiarDatos(); leerCache(); render(); irA(); ofrecerPlan(); cargarTodo(); }
   }
 
   // ---------- arranque ----------

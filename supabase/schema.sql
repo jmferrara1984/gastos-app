@@ -71,3 +71,17 @@ create table if not exists public.tareas (
 alter table public.tareas enable row level security;
 create policy "tareas propias" on public.tareas for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+-- Multiusuario: un gasto, ingreso o pago fijo solo puede colgar de un plan propio.
+drop policy if exists "gastos propios" on public.gastos;
+create policy "gastos propios" on public.gastos for all to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.planes p where p.id = plan_id and p.user_id = (select auth.uid())));
+drop policy if exists "ingresos propios" on public.ingresos;
+create policy "ingresos propios" on public.ingresos for all to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.planes p where p.id = plan_id and p.user_id = (select auth.uid())));
+drop policy if exists "pagos propios" on public.pagos_fijos;
+create policy "pagos propios" on public.pagos_fijos for all to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id and exists (select 1 from public.planes p where p.id = plan_id and p.user_id = (select auth.uid())));
