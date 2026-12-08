@@ -1,6 +1,6 @@
 {
  "banco": "Galicia",
- "actualizado": "2026-12-07",
+ "actualizado": "2026-12-08",
  "fuente": "Mapa de promos de MODO",
  "sinPromo": [
   "Frioteka",
@@ -68,115 +68,6 @@
     },
     {
      "direccion": "MOLDES 1023",
-     "zona": "MENDOZA",
-     "lat": null,
-     "lng": null
-    }
-   ]
-  },
-  {
-   "slug": "vea-dic26-2",
-   "comercio": "Vea",
-   "titulo": "25% en Supermercados Vea ONE SHOT",
-   "porcentaje": 25,
-   "dias": [
-    1
-   ],
-   "desde": "2026-12-07",
-   "hasta": "2026-12-07",
-   "tope": 25000,
-   "topePor": "promo",
-   "minimo": 60000,
-   "debito": true,
-   "credito": true,
-   "url": "https://www.modo.com.ar/promos/vea-dic26-2",
-   "locales": [
-    {
-     "direccion": "URQUIZA 3620",
-     "zona": "MAIPU",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "PADRE VAZQUEZ 328",
-     "zona": "MAIPÚ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "RAWSON 2600",
-     "zona": "MAIPÚ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "AMERICA 2780",
-     "zona": "GODOY CRUZ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "PASO DE LOS ANDES 850",
-     "zona": "GODOY CRUZ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "PERITO MORENO 1481",
-     "zona": "GODOY CRUZ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "RUTA PANAMERICANA 2675",
-     "zona": "GODOY CRUZ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "SARMIENTO 998",
-     "zona": "GODOY CRUZ",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "GODOY CRUZ 3825",
-     "zona": "GUAYMALLEN",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "SAN MIGUEL 1650",
-     "zona": "LAS HERAS",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "SAN MARTIN 880",
-     "zona": "LUJAN CUYO",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "AVENIDA ACCESO ESTE 3280",
-     "zona": "MENDOZA",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "GODOY CRUZ 1105",
-     "zona": "MENDOZA",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "LISANDRO MOYANO 302",
-     "zona": "MENDOZA",
-     "lat": null,
-     "lng": null
-    },
-    {
-     "direccion": "MATIENZO 936",
      "zona": "MENDOZA",
      "lat": null,
      "lng": null
