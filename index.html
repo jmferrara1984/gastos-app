@@ -59,7 +59,7 @@
       <p>Tus gastos se guardan en la nube y los ves igual en el celular y en la compu.</p>
       <form class="form card" id="form-conectar" novalidate hidden>
         <p><b>Primero, conectá la app</b></p>
-        <p class="ayuda">Pegá acá el link de conexión que te pasé por el chat (empieza con https://jmferrara1984.github.io/gastos-app/#conectar=).</p>
+        <p class="ayuda">Pegá acá el link de conexión que te pasaron (empieza con https://jmferrara1984.github.io/gastos-app/#conectar=).</p>
         <label for="c-link"><span class="campo-label">Link de conexión</span><input id="c-link" type="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <p class="error" id="c-error" role="alert" hidden></p>
         <button class="btn primary grande" type="submit">Conectar</button>
@@ -71,6 +71,7 @@
         <p class="ok-msg" id="l-ok" role="status" hidden></p>
         <button class="btn primary grande" type="submit" id="l-entrar">Entrar</button>
         <button class="btn ghost" type="button" id="l-crear">Es la primera vez: crear mi cuenta</button>
+        <button class="btn" type="button" id="l-passkey" hidden>Entrar con Face ID o huella</button>
       </form>
     </section>
 
@@ -80,7 +81,7 @@
 
       <div class="card vacio-plan" id="hoy-vacio" hidden>
         <h3>Todavía no cargaste el plan del mes</h3>
-        <p>Abrí el link de tu plan que te pasé por el chat, o completá los montos en Ajustes: resguardo, cuotas, presupuesto por categoría y fechas de la tarjeta.</p>
+        <p>Completá los montos en Ajustes: fechas de la tarjeta, presupuesto por categoría, pagos fijos y sueldo. Si te pasaron un link con tu plan, abrilo y se carga solo.</p>
         <a class="btn primary" href="#ajustes">Ir a Ajustes</a>
       </div>
 
@@ -140,6 +141,21 @@
       <div class="seccion">
         <div class="seccion-head"><h3>Visa, solo cuotas</h3><p class="ayuda" id="visa-vence"></p></div>
         <div class="card lista lineas" id="visa-lineas"></div>
+      </div>
+      <div class="seccion">
+        <div class="seccion-head"><h3 id="t-resumen">Resumen de la tarjeta</h3></div>
+        <p class="ayuda">Subí el PDF del resumen electrónico y elegí qué compras sumar. Sirve para ver en qué se fue la tarjeta: no descuenta del presupuesto del mes ni del margen de la Visa.</p>
+        <div class="card lista lineas" id="resumen-cats" aria-labelledby="t-resumen" hidden></div>
+        <label class="btn" for="r-pdf" id="r-pdf-btn">Importar PDF del resumen<input id="r-pdf" type="file" accept="application/pdf,.pdf" class="sr"></label>
+        <p class="ayuda" id="r-estado" role="status" hidden></p>
+        <div class="card importar" id="r-preview" hidden>
+          <div class="importar-head"><b id="r-titulo"></b><span class="sec" id="r-total"></span></div>
+          <ul class="lista importar-lista" id="r-lista"></ul>
+          <div class="editar-acc">
+            <button class="btn primary" type="button" id="r-importar">Importar</button>
+            <button class="btn ghost" type="button" id="r-cancelar">Cancelar</button>
+          </div>
+        </div>
       </div>
       <div class="seccion">
         <div class="seccion-head">
@@ -202,13 +218,13 @@
         <div class="seccion-head"><h3>Pagos fijos del mes</h3></div>
         <ul class="card lista movs" id="fijos"></ul>
       </div>
-      <div class="seccion">
+      <div class="seccion" id="s-nora" hidden>
         <div class="seccion-head"><h3 id="t-nora">Plata de Nora</h3></div>
         <p class="ayuda">El alquiler de mamá y lo que pagás para ella. Va aparte: no suma a tus ingresos ni descuenta de tu presupuesto, y lo que sobra pasa al mes siguiente.</p>
         <div class="card lista lineas" id="nora-lineas" aria-labelledby="t-nora"></div>
         <ul class="card lista movs" id="nora-movs" aria-label="Movimientos de Nora"></ul>
       </div>
-      <div class="seccion">
+      <div class="seccion" id="s-tareas" hidden>
         <div class="seccion-head"><h3 id="t-mama">Pagos de mamá</h3></div>
         <p class="ayuda">Se pagan con plata de ella: solo marcás que ya están hechos. No suman en tus números.</p>
         <ul class="card lista tareas" id="tareas" aria-labelledby="t-mama"></ul>
@@ -224,6 +240,13 @@
             <label><input type="radio" name="concepto" value="Nora"><span>Alquiler de Nora</span></label>
             <label><input type="radio" name="concepto" value="Otro"><span>Otro</span></label>
           </fieldset>
+          <div class="nueva-cat" id="i-nuevo" hidden>
+            <label for="i-nuevo-nombre"><span class="campo-label">Nombre del ingreso nuevo</span><input id="i-nuevo-nombre" type="text" maxlength="30" placeholder="Por ejemplo, Alquiler del depto" autocomplete="off"></label>
+            <div class="nueva-cat-acc">
+              <button class="btn primary" type="button" id="i-nuevo-ok">Agregar</button>
+              <button class="btn ghost" type="button" id="i-nuevo-cancelar">Cancelar</button>
+            </div>
+          </div>
           <div class="dos">
             <label for="i-monto"><span class="campo-label">Monto</span><input id="i-monto" name="monto" type="text" inputmode="decimal" placeholder="1.500.000" autocomplete="off"></label>
             <label for="i-fecha"><span class="campo-label">Fecha</span><input id="i-fecha" name="fecha" type="date"></label>
@@ -269,8 +292,11 @@
           </div>
           <p class="campo-label">Presupuesto por categoría</p>
           <div class="dos" id="p-cats"></div>
+          <div class="agregar-fila"><input id="p-cat-nueva" type="text" maxlength="30" placeholder="Categoría nueva" aria-label="Nombre de la categoría nueva" autocomplete="off"><button class="btn" type="button" id="p-cat-agregar">Agregar</button></div>
           <p class="campo-label">Pagos fijos de la cuenta</p>
           <div class="dos" id="p-fijos"></div>
+          <div class="agregar-fila"><input id="p-fijo-nuevo" type="text" maxlength="30" placeholder="Pago fijo nuevo" aria-label="Nombre del pago fijo nuevo" autocomplete="off"><button class="btn" type="button" id="p-fijo-agregar">Agregar</button></div>
+          <p class="ayuda">Para quitar una categoría o un pago fijo, tocá la cruz y después Guardar plan.</p>
           <div class="dos">
             <label for="p-sueldo"><span class="campo-label">Sueldo neto esperado</span><input id="p-sueldo" type="text" inputmode="decimal"></label>
             <label for="p-reint"><span class="campo-label">Reintegro a cobrar</span><input id="p-reint" type="text" inputmode="decimal"></label>
@@ -289,9 +315,19 @@
         <p class="ok-msg" id="b-msg" role="status" hidden></p>
       </div>
       <div class="seccion">
+        <div class="seccion-head"><h3>Invitar a alguien</h3></div>
+        <p class="ayuda">Mandale el link a quien quieras: crea su cuenta con su mail y arma su propio plan. Cada uno ve solo su presupuesto y sus gastos.</p>
+        <div class="row"><button class="btn" type="button" id="b-invitar">Compartir link de la app</button></div>
+        <p class="ok-msg" id="inv-msg" role="status" hidden></p>
+      </div>
+      <div class="seccion">
         <div class="seccion-head"><h3>Sesión</h3></div>
         <p class="ayuda" id="s-email"></p>
-        <div class="row"><button class="btn" type="button" id="b-salir">Cerrar sesión</button></div>
+        <div class="row">
+          <button class="btn" type="button" id="b-passkey" hidden>Activar Face ID en este teléfono</button>
+          <button class="btn" type="button" id="b-salir">Cerrar sesión</button>
+        </div>
+        <p class="ok-msg" id="pk-msg" role="status" hidden></p>
       </div>
     </section>
   </main>
@@ -306,7 +342,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
 </body>
